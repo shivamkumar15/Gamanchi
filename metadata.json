@@ -1,0 +1,6 @@
+{
+  "name": "Emberleaf — Botanical Soap",
+  "description": "An editorial scroll-driven story page for Emberleaf handcrafted Ayurvedic botanical soaps.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
