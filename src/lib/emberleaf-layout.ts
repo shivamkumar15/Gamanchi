@@ -90,7 +90,7 @@ export function computeMetrics(vw: number, vh: number, measuredNavBottomPx?: num
   const navLinkSize = isPortrait ? Math.max(11, 11 * u) : Math.max(11, 14 * n);
   const navLinkGap = isPortrait ? 8 : Math.max(14, 36 * n);
   const estimatedNavBottom = isPortrait
-    ? navTopPad + navLogoH + 6 + Math.max(28, navLinkSize * 1.2)
+    ? navTopPad + navLogoH + 6 + Math.max(36, navLinkSize * 1.2)
     : navTopPad + navLogoH;
   const navBottomPx = measuredNavBottomPx ?? estimatedNavBottom;
   const markLogoW = (isPortrait ? 168 : 250) * u;

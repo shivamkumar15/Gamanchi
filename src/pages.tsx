@@ -21,7 +21,15 @@ export function currentRoute(): string {
 
 function PageNav() {
   return (
-    <nav className="ember-nav" aria-label="Primary" style={{ padding: '18px 24px' }}>
+    <nav
+      className="ember-nav"
+      aria-label="Primary"
+      style={{
+        paddingTop: 'calc(18px + env(safe-area-inset-top))',
+        paddingLeft: 'calc(24px + env(safe-area-inset-left))',
+        paddingRight: 'calc(24px + env(safe-area-inset-right))',
+      }}
+    >
       <a href="#/" className="ember-nav-brand" aria-label="Gamanchi's Home">
         <img
           src={BRAND_INFO.logoSrc}

@@ -1,3 +1,6 @@
+// Vite only rewrites absolute URLs it sees at build time; runtime strings need the base.
+const withBase = (path: string) => `${import.meta.env?.BASE_URL ?? '/'}${path.replace(/^\//, '')}`;
+
 export const COLORS = {
   ink: '#5a2e1f',
   head: '#c8653f',
@@ -32,7 +35,7 @@ export const BRAND_INFO = {
   tagline: '100% NATURAL SOAPS · ALL SKIN TYPES',
   story:
     'Inspired by age-old Indian rituals and remedies — pure, honest, chemical-free soaps crafted to preserve timeless skincare traditions.',
-  logoSrc: '/assets/gamanchis-logo-nav.png',
+  logoSrc: withBase('/assets/gamanchis-logo-nav.png'),
   logoAspect: 579 / 326,
   websiteUrl: 'https://gamanchis.com/',
   catalogUrl: 'https://gamanchis.com/collections/all',
@@ -61,7 +64,7 @@ export const SOAP_IMAGES: Record<
   }
 > = {
   soap_l: {
-    src: '/src/assets/images/soap_haldi_bar_3d_1795627426027.jpg',
+    src: withBase('/src/assets/images/soap_haldi_bar_3d_1795627426027.jpg'),
     w: 4,
     h: 3,
     alt: "Gamanchi's Kesar Haldi Glow botanical soap bar",
@@ -72,7 +75,7 @@ export const SOAP_IMAGES: Record<
     href: 'https://gamanchis.com/products/saundarya-sona-pack-of-1',
   },
   soap_r: {
-    src: '/src/assets/images/soap_neem_right_3d_1795627398560.jpg',
+    src: withBase('/src/assets/images/soap_neem_right_3d_1795627398560.jpg'),
     w: 4,
     h: 3,
     alt: "Gamanchi's Tulsi Neem Calm herbal soap bar",
@@ -88,11 +91,11 @@ export type IngredientId = 'i_haldi' | 'i_tulsi' | 'i_kesar' | 'i_sandal' | 'i_n
 export type LabelId = 't_haldi' | 't_tulsi' | 't_kesar' | 't_sandal' | 't_neem';
 
 export const INGREDIENT_IMAGES: Record<IngredientId, string> = {
-  i_haldi: '/src/assets/images/haldi_cutout_1795626511451.jpg',
-  i_tulsi: '/src/assets/images/tulsi_cutout_1795626511782.jpg',
-  i_kesar: '/src/assets/images/kesar_cutout_1795626512342.jpg',
-  i_sandal: '/src/assets/images/red_sandalwood_cutout_1795626512873.jpg',
-  i_neem: '/src/assets/images/neem_cutout_1795626513885.jpg',
+  i_haldi: withBase('/src/assets/images/haldi_cutout_1795626511451.jpg'),
+  i_tulsi: withBase('/src/assets/images/tulsi_cutout_1795626511782.jpg'),
+  i_kesar: withBase('/src/assets/images/kesar_cutout_1795626512342.jpg'),
+  i_sandal: withBase('/src/assets/images/red_sandalwood_cutout_1795626512873.jpg'),
+  i_neem: withBase('/src/assets/images/neem_cutout_1795626513885.jpg'),
 };
 
 export const INGREDIENT_LABELS: Record<LabelId, string> = {

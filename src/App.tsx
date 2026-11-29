@@ -33,9 +33,6 @@ import {
 
 const NAV_LINKS: ReadonlyArray<{ label: string; targetState?: number; href?: string }> = [
   { label: 'HOME', targetState: 0 },
-  { label: 'HERBS', targetState: 1 },
-  { label: 'RITUAL', targetState: 3 },
-  { label: 'CATALOG', targetState: 7 },
   { label: 'ABOUT', href: '#/about' },
   { label: 'CONTACT', href: '#/contact' },
 ];
@@ -87,6 +84,8 @@ export default function App() {
   const funnelWrapRef = useRef<HTMLDivElement>(null);
   const funnelCanvasRef = useRef<HTMLCanvasElement>(null);
   const dropRef = useRef<HTMLDivElement>(null);
+  const scrollHintRef = useRef<HTMLDivElement>(null);
+  const progressBarRef = useRef<HTMLDivElement>(null);
 
   const ingredientCanvasRefs = useRef<Record<string, HTMLCanvasElement | null>>({});
   const soapCanvasRefs = useRef<Record<string, HTMLCanvasElement | null>>({});
@@ -185,6 +184,13 @@ export default function App() {
 
     if (stageRef.current) {
       stageRef.current.dataset.state = String(Math.round(p));
+    }
+
+    if (scrollHintRef.current) {
+      scrollHintRef.current.style.opacity = p < 0.12 ? '1' : '0';
+    }
+    if (progressBarRef.current) {
+      progressBarRef.current.style.transform = `scaleX(${p / 7})`;
     }
 
     if (bgFieldRef.current) {
@@ -488,9 +494,9 @@ export default function App() {
         className="ember-nav"
         aria-label="Primary"
         style={{
-          paddingLeft: `${metrics.navSidePad}px`,
-          paddingRight: `${metrics.navSidePad}px`,
-          paddingTop: `${metrics.navTopPad}px`,
+          paddingLeft: `calc(${metrics.navSidePad}px + env(safe-area-inset-left))`,
+          paddingRight: `calc(${metrics.navSidePad}px + env(safe-area-inset-right))`,
+          paddingTop: `calc(${metrics.navTopPad}px + env(safe-area-inset-top))`,
           opacity: navHidden ? 0 : 1,
           transform: navHidden ? 'translateY(-10px)' : 'translateY(0)',
         }}
@@ -521,7 +527,7 @@ export default function App() {
         <ul
           className="ember-nav-links"
           style={{
-            gap: metrics.isPortrait ? '8px' : `${metrics.navLinkGap}px`,
+            gap: `${metrics.navLinkGap}px`,
           }}
         >
           {NAV_LINKS.map((item) => (
@@ -536,7 +542,7 @@ export default function App() {
                 style={{
                   fontSize: `${metrics.navLinkSize}px`,
                   letterSpacing: '0.08em',
-                  minHeight: '28px',
+                  minHeight: metrics.isPortrait ? '36px' : '28px',
                 }}
               >
                 {item.label}
@@ -908,6 +914,14 @@ export default function App() {
           );
         })}
 
+      </div>
+
+      <div ref={scrollHintRef} className="scroll-hint" aria-hidden="true">
+        SCROLL TO EXPLORE <span aria-hidden="true">↓</span>
+      </div>
+
+      <div className="story-progress" aria-hidden="true">
+        <div ref={progressBarRef} className="story-progress-fill" />
       </div>
     </>
   );
