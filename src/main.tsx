@@ -1,7 +1,8 @@
 import {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
-import {AboutPage, ContactPage, currentRoute} from './pages.tsx';
+import {CartDrawer, CartProvider} from './Cart.tsx';
+import {AboutPage, ContactPage, ShopPage, currentRoute} from './pages.tsx';
 import './index.css';
 
 function RoutedApp() {
@@ -19,12 +20,20 @@ function RoutedApp() {
         ? "About Us — Gamanchi's"
         : route === 'contact'
           ? "Contact Us — Gamanchi's"
-          : "Gamanchi's — 100% Natural Soaps";
+          : route === 'shop'
+            ? "Shop — Gamanchi's"
+            : "Gamanchi's — 100% Natural Soaps";
   }, [route]);
 
   if (route === 'about') return <AboutPage />;
   if (route === 'contact') return <ContactPage />;
+  if (route === 'shop') return <ShopPage />;
   return <App />;
 }
 
-createRoot(document.getElementById('root')!).render(<RoutedApp />);
+createRoot(document.getElementById('root')!).render(
+  <CartProvider>
+    <RoutedApp />
+    <CartDrawer />
+  </CartProvider>,
+);

@@ -1,4 +1,5 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import { CartButton, useCart } from './Cart';
 import {
   BRAND_INFO,
   type IngredientId,
@@ -6,6 +7,12 @@ import {
   INGREDIENT_LABELS,
   type LabelId,
 } from './lib/emberleaf-data';
+import {
+  checkoutUrl,
+  fetchCatalog,
+  formatPrice,
+  type ShopProduct,
+} from './lib/shopify';
 
 const INGREDIENTS: ReadonlyArray<{ id: IngredientId; label: LabelId }> = [
   { id: 'i_haldi', label: 't_haldi' },
@@ -37,15 +44,19 @@ function PageNav() {
           style={{ height: '30px', width: 'auto', display: 'block' }}
         />
       </a>
-      <ul className="ember-nav-links" style={{ gap: '24px', fontSize: '13px', letterSpacing: '0.08em' }}>
+      <ul
+        className="ember-nav-links"
+        style={{
+          gap: 'clamp(8px, 2.2vw, 24px)',
+          fontSize: 'clamp(10px, 1.3vw, 13px)',
+          letterSpacing: '0.08em',
+        }}
+      >
         <li><a href="#/">HOME</a></li>
+        <li><a href="#/shop">SHOP</a></li>
         <li><a href="#/about">ABOUT</a></li>
         <li><a href="#/contact">CONTACT</a></li>
-        <li>
-          <a href={BRAND_INFO.catalogUrl} target="_blank" rel="noopener noreferrer">
-            SHOP ↗
-          </a>
-        </li>
+        <li><CartButton /></li>
       </ul>
     </nav>
   );
@@ -74,6 +85,106 @@ function ActionLink({ href, children, external }: { href: string; children: Reac
     >
       {children}
     </a>
+  );
+}
+
+function ShopCard({ product }: { product: ShopProduct }) {
+  const { add } = useCart();
+  const [name, pack] = product.title.split('|').map((part) => part.trim());
+  const image = product.image
+    ? product.image + (product.image.includes('?') ? '&width=720' : '?width=720')
+    : null;
+
+  const item = {
+    variantId: product.variantId,
+    title: product.title,
+    price: product.price,
+    compareAt: product.compareAt,
+    image: product.image,
+  };
+
+  return (
+    <article className="shop-card">
+      {image ? (
+        <img src={image} alt={product.title} loading="lazy" />
+      ) : (
+        <div className="shop-card-ph" aria-hidden="true" />
+      )}
+      <div className="shop-card-body">
+        <h2>{name}</h2>
+        {pack ? <p className="shop-pack">{pack.toUpperCase()}</p> : null}
+        <p className="shop-price">
+          {formatPrice(product.price)}
+          {product.compareAt ? <s>{formatPrice(product.compareAt)}</s> : null}
+        </p>
+      </div>
+      <div className="shop-actions">
+        <button
+          type="button"
+          className="shop-btn"
+          disabled={!product.available}
+          onClick={() => add(item)}
+        >
+          {product.available ? 'ADD TO CART' : 'SOLD OUT'}
+        </button>
+        <button
+          type="button"
+          className="shop-btn ghost"
+          disabled={!product.available}
+          onClick={() =>
+            window.location.assign(checkoutUrl([{ variantId: product.variantId, qty: 1 }]))
+          }
+        >
+          BUY NOW
+        </button>
+      </div>
+    </article>
+  );
+}
+
+export function ShopPage() {
+  const [products, setProducts] = useState<ShopProduct[] | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchCatalog()
+      .then((list) => {
+        if (active) setProducts(list);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return (
+    <PageShell>
+      <p className="info-eyebrow">SHOP</p>
+      <h1 className="info-title">The soap<br />ritual.</h1>
+      <p className="info-lead">
+        Handcrafted, 100% natural bars for every skin type. Pick a blend, add it to your cart and
+        check out securely with UPI, cards or netbanking.
+      </p>
+
+      {failed ? (
+        <p className="shop-status">The shop could not load right now. Please refresh in a moment.</p>
+      ) : products === null ? (
+        <p className="shop-status">LOADING SOAPS…</p>
+      ) : (
+        <div className="shop-grid">
+          {products.map((product) => (
+            <ShopCard key={product.variantId} product={product} />
+          ))}
+        </div>
+      )}
+
+      <div className="info-actions">
+        <ActionLink href="#/contact">QUESTIONS? CONTACT US</ActionLink>
+      </div>
+    </PageShell>
   );
 }
 
@@ -110,7 +221,7 @@ export function AboutPage() {
       </section>
 
       <div className="info-actions">
-        <ActionLink href={BRAND_INFO.catalogUrl} external>SHOP THE CATALOG ↗</ActionLink>
+        <ActionLink href="#/shop">SHOP THE SOAPS</ActionLink>
         <ActionLink href="#/contact">CONTACT US</ActionLink>
       </div>
     </PageShell>

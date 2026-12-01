@@ -1,5 +1,6 @@
 import Lenis from 'lenis';
 import { useEffect, useRef, useState } from 'react';
+import { CartButton, useCart } from './Cart';
 import {
   loadImage,
   renderKeyedFunnel,
@@ -30,9 +31,11 @@ import {
   spriteTransform,
   StoryState,
 } from './lib/emberleaf-layout';
+import { formatPrice } from './lib/shopify';
 
 const NAV_LINKS: ReadonlyArray<{ label: string; targetState?: number; href?: string }> = [
   { label: 'HOME', targetState: 0 },
+  { label: 'SHOP', href: '#/shop' },
   { label: 'ABOUT', href: '#/about' },
   { label: 'CONTACT', href: '#/contact' },
 ];
@@ -56,6 +59,7 @@ const LABEL_IDS: readonly LabelId[] = [
 const SOAP_IDS: readonly SoapId[] = ['soap_l', 'soap_r'];
 
 export default function App() {
+  const { add } = useCart();
   const [ready, setReady] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(() =>
     typeof window !== 'undefined'
@@ -481,6 +485,17 @@ export default function App() {
   const navHidden = !ready && !reducedMotion;
   const baseBoxPx = 400 * metrics.u;
 
+  const addSoap = (id: SoapId) => {
+    const soap = SOAP_IMAGES[id];
+    add({
+      variantId: soap.variantId,
+      title: `${soap.title} | ${soap.pack}`,
+      price: soap.price,
+      compareAt: soap.regularPrice,
+      image: soap.src,
+    });
+  };
+
   return (
     <>
       <div
@@ -549,6 +564,9 @@ export default function App() {
               </a>
             </li>
           ))}
+          <li style={{ fontSize: `${metrics.navLinkSize}px` }}>
+            <CartButton />
+          </li>
         </ul>
       </nav>
 
@@ -721,11 +739,10 @@ export default function App() {
             </a>
             <a
               className="gamanchi-link"
-              href={BRAND_INFO.catalogUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+              href="#/shop"
+              style={{ display: 'inline-flex', minHeight: '28px', alignItems: 'center' }}
             >
-              SHOP CATALOG ↗
+              SHOP ALL SOAPS
             </a>
             <a
               className="gamanchi-link"
@@ -878,12 +895,11 @@ export default function App() {
                 willChange: 'transform, opacity',
               }}
             >
-              <a
-                className="gamanchi-link"
-                href={item.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{ display: 'block' }}
+              <button
+                type="button"
+                className="product-buy"
+                onClick={() => addSoap(id)}
+                aria-label={`Add ${item.title} to cart`}
               >
                 <span
                   style={{
@@ -903,13 +919,13 @@ export default function App() {
                     opacity: 0.85,
                   }}
                 >
-                  {item.price}{' '}
+                  {formatPrice(item.price)}{' '}
                   <span style={{ textDecoration: 'line-through', opacity: 0.55 }}>
-                    {item.regularPrice}
+                    {formatPrice(item.regularPrice)}
                   </span>{' '}
-                  · {item.pack}
+                  <span className="product-buy-cta">· ADD TO CART +</span>
                 </span>
-              </a>
+              </button>
             </div>
           );
         })}

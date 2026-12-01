@@ -1,0 +1,206 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  addItem,
+  cartCount,
+  cartTotal,
+  loadCart,
+  removeItem,
+  saveCart,
+  setQty,
+  type CartItem,
+} from './lib/cart-store';
+import { checkoutUrl, formatPrice } from './lib/shopify';
+
+interface CartApi {
+  items: CartItem[];
+  count: number;
+  total: number;
+  isOpen: boolean;
+  add: (item: Omit<CartItem, 'qty'>, qty?: number) => void;
+  setQuantity: (variantId: string, qty: number) => void;
+  remove: (variantId: string) => void;
+  openCart: () => void;
+  closeCart: () => void;
+  checkout: () => void;
+}
+
+const CartContext = createContext<CartApi | null>(null);
+
+export function CartProvider({ children }: { children: ReactNode }) {
+  const [items, setItems] = useState<CartItem[]>(loadCart);
+  const [isOpen, setIsOpen] = useState(false);
+
+  useEffect(() => {
+    saveCart(items);
+  }, [items]);
+
+  const add = useCallback((item: Omit<CartItem, 'qty'>, qty = 1) => {
+    setItems((current) => addItem(current, item, qty));
+    setIsOpen(true);
+  }, []);
+
+  const setQuantity = useCallback((variantId: string, qty: number) => {
+    setItems((current) => setQty(current, variantId, qty));
+  }, []);
+
+  const remove = useCallback((variantId: string) => {
+    setItems((current) => removeItem(current, variantId));
+  }, []);
+
+  const openCart = useCallback(() => setIsOpen(true), []);
+  const closeCart = useCallback(() => setIsOpen(false), []);
+
+  const checkout = useCallback(() => {
+    if (!items.length) return;
+    window.location.assign(checkoutUrl(items));
+  }, [items]);
+
+  const value = useMemo<CartApi>(
+    () => ({
+      items,
+      count: cartCount(items),
+      total: cartTotal(items),
+      isOpen,
+      add,
+      setQuantity,
+      remove,
+      openCart,
+      closeCart,
+      checkout,
+    }),
+    [items, isOpen, add, setQuantity, remove, openCart, closeCart, checkout],
+  );
+
+  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
+}
+
+export function useCart(): CartApi {
+  const cart = useContext(CartContext);
+  if (!cart) throw new Error('useCart must be used inside CartProvider');
+  return cart;
+}
+
+export function CartButton() {
+  const { count, openCart } = useCart();
+  return (
+    <button type="button" className="ember-cart" onClick={openCart} aria-label={`Cart, ${count} items`}>
+      CART ({count})
+    </button>
+  );
+}
+
+export function CartDrawer() {
+  const { items, total, isOpen, closeCart, setQuantity, remove, checkout } = useCart();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeCart();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    document.documentElement.classList.add('cart-lock');
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.documentElement.classList.remove('cart-lock');
+    };
+  }, [isOpen, closeCart]);
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="cart-overlay" onClick={closeCart}>
+      <aside
+        className="cart-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Shopping cart"
+        data-lenis-prevent
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="cart-head">
+          <h2>YOUR CART</h2>
+          <button type="button" className="cart-close" onClick={closeCart} aria-label="Close cart" autoFocus>
+            ×
+          </button>
+        </div>
+
+        {items.length === 0 ? (
+          <div className="cart-empty">
+            <p>Your cart is empty.</p>
+            <a className="info-btn" href="#/shop" onClick={closeCart}>
+              BROWSE SOAPS
+            </a>
+          </div>
+        ) : (
+          <>
+            <ul className="cart-lines">
+              {items.map((item) => (
+                <li className="cart-line" key={item.variantId}>
+                  {item.image ? (
+                    <img src={item.image} alt="" width={64} height={64} loading="lazy" />
+                  ) : (
+                    <div className="cart-line-ph" aria-hidden="true" />
+                  )}
+                  <div>
+                    <p className="cart-line-title">{item.title}</p>
+                    <p className="cart-line-price">
+                      {formatPrice(item.price)}
+                      {item.compareAt ? <s>{formatPrice(item.compareAt)}</s> : null}
+                    </p>
+                    <div className="cart-qty">
+                      <button
+                        type="button"
+                        onClick={() => setQuantity(item.variantId, item.qty - 1)}
+                        aria-label={`Decrease quantity of ${item.title}`}
+                      >
+                        −
+                      </button>
+                      <span aria-live="polite">{item.qty}</span>
+                      <button
+                        type="button"
+                        onClick={() => setQuantity(item.variantId, item.qty + 1)}
+                        aria-label={`Increase quantity of ${item.title}`}
+                      >
+                        +
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className="cart-remove"
+                      onClick={() => remove(item.variantId)}
+                      aria-label={`Remove ${item.title}`}
+                    >
+                      REMOVE
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            <div className="cart-foot">
+              <div className="cart-total">
+                <span>SUBTOTAL</span>
+                <span>{formatPrice(total)}</span>
+              </div>
+              <p className="cart-note">Shipping and taxes are calculated at checkout.</p>
+              <button type="button" className="cart-checkout" onClick={checkout}>
+                CHECKOUT
+              </button>
+              <button type="button" className="cart-continue" onClick={closeCart}>
+                CONTINUE SHOPPING
+              </button>
+            </div>
+          </>
+        )}
+      </aside>
+    </div>
+  );
+}

@@ -38,7 +38,6 @@ export const BRAND_INFO = {
   logoSrc: withBase('/assets/gamanchis-logo-nav.png'),
   logoAspect: 579 / 326,
   websiteUrl: 'https://gamanchis.com/',
-  catalogUrl: 'https://gamanchis.com/collections/all',
   contactUrl: 'https://gamanchis.com/pages/contact',
   instagramUrl: 'https://www.instagram.com/gamanchis_official',
   youtubeUrl: 'https://www.youtube.com/@Gamanchis',
@@ -57,10 +56,11 @@ export const SOAP_IMAGES: Record<
     h: number;
     alt: string;
     title: string;
-    price: string;
-    regularPrice: string;
+    price: number;
+    regularPrice: number;
     pack: string;
-    href: string;
+    /** Shopify variant id; keep in sync with the store. */
+    variantId: string;
   }
 > = {
   soap_l: {
@@ -69,10 +69,10 @@ export const SOAP_IMAGES: Record<
     h: 3,
     alt: "Gamanchi's Kesar Haldi Glow botanical soap bar",
     title: 'KESAR HALDI GLOW',
-    price: 'Rs. 199',
-    regularPrice: 'Rs. 299',
+    price: 199,
+    regularPrice: 299,
     pack: 'Pack of 1',
-    href: 'https://gamanchis.com/products/saundarya-sona-pack-of-1',
+    variantId: '47792332570864',
   },
   soap_r: {
     src: withBase('/src/assets/images/soap_neem_right_3d_1795627398560.jpg'),
@@ -80,10 +80,10 @@ export const SOAP_IMAGES: Record<
     h: 3,
     alt: "Gamanchi's Tulsi Neem Calm herbal soap bar",
     title: 'TULSI NEEM CALM',
-    price: 'Rs. 199',
-    regularPrice: 'Rs. 299',
+    price: 199,
+    regularPrice: 299,
     pack: 'Pack of 1',
-    href: 'https://gamanchis.com/products/neem-glow',
+    variantId: '47803195523312',
   },
 };
 
