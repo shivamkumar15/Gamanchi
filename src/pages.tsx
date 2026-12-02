@@ -1,12 +1,8 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { CartButton, useCart } from './Cart';
-import {
-  BRAND_INFO,
-  type IngredientId,
-  INGREDIENT_IMAGES,
-  INGREDIENT_LABELS,
-  type LabelId,
-} from './lib/emberleaf-data';
+import { type IngredientId, type LabelId } from './lib/emberleaf-data';
+import { DEFAULT_CONTENT } from './lib/editable-content';
+import { useContent } from './lib/content';
 import {
   checkoutUrl,
   fetchCatalog,
@@ -26,10 +22,19 @@ export function currentRoute(): string {
   return window.location.hash.replace(/^#\/?/, '').split('?')[0] || 'home';
 }
 
+const PAGE_LINKS: ReadonlyArray<{ label: string; route: string; href: string }> = [
+  { label: 'HOME', route: 'home', href: '#/' },
+  { label: 'SHOP', route: 'shop', href: '#/shop' },
+  { label: 'ABOUT', route: 'about', href: '#/about' },
+  { label: 'CONTACT', route: 'contact', href: '#/contact' },
+];
+
 function PageNav() {
+  const content = useContent();
+  const route = currentRoute();
   return (
     <nav
-      className="ember-nav"
+      className="ember-nav ember-nav--page"
       aria-label="Primary"
       style={{
         paddingTop: 'calc(18px + env(safe-area-inset-top))',
@@ -39,9 +44,17 @@ function PageNav() {
     >
       <a href="#/" className="ember-nav-brand" aria-label="Gamanchi's Home">
         <img
-          src={BRAND_INFO.logoSrc}
+          src={content.images.logo}
           alt="Gamanchi's"
+          width={53}
+          height={30}
           style={{ height: '30px', width: 'auto', display: 'block' }}
+          onError={(e) => {
+            if (!e.currentTarget.dataset.fallback) {
+              e.currentTarget.dataset.fallback = '1';
+              e.currentTarget.src = DEFAULT_CONTENT.images.logo;
+            }
+          }}
         />
       </a>
       <ul
@@ -52,13 +65,64 @@ function PageNav() {
           letterSpacing: '0.08em',
         }}
       >
-        <li><a href="#/">HOME</a></li>
-        <li><a href="#/shop">SHOP</a></li>
-        <li><a href="#/about">ABOUT</a></li>
-        <li><a href="#/contact">CONTACT</a></li>
+        {PAGE_LINKS.map((link) => (
+          <li key={link.label}>
+            <a href={link.href} aria-current={route === link.route ? 'page' : undefined}>
+              {link.label}
+            </a>
+          </li>
+        ))}
         <li><CartButton /></li>
       </ul>
     </nav>
+  );
+}
+
+function SiteFooter() {
+  const content = useContent();
+  return (
+    <footer className="site-footer">
+      <div className="site-footer-inner">
+        <div className="site-footer-brand">
+          <img
+            src={content.images.logo}
+            alt="Gamanchi's"
+            width={60}
+            height={34}
+            loading="lazy"
+            decoding="async"
+            onError={(e) => {
+              if (!e.currentTarget.dataset.fallback) {
+                e.currentTarget.dataset.fallback = '1';
+                e.currentTarget.src = DEFAULT_CONTENT.images.logo;
+              }
+            }}
+          />
+          <p className="site-footer-tag">{content.brand.tagline}</p>
+        </div>
+        <div className="site-footer-cols">
+          <div>
+            <h4>Shop</h4>
+            <a href="#/shop">Soaps</a>
+            <a href="#/shop">Combos</a>
+          </div>
+          <div>
+            <h4>Company</h4>
+            <a href="#/about">About us</a>
+            <a href="#/contact">Contact</a>
+          </div>
+          <div>
+            <h4>Reach us</h4>
+            <a href={`mailto:${content.brand.email}`}>{content.brand.email}</a>
+            <a href={`tel:${content.brand.phone.replace(/\s+/g, '')}`}>{content.brand.phone}</a>
+          </div>
+        </div>
+      </div>
+      <div className="site-footer-base">
+        <span>© {new Date().getFullYear()} Gamanchi's. All rights reserved.</span>
+        <span>100% natural · chemical-free</span>
+      </div>
+    </footer>
   );
 }
 
@@ -72,6 +136,7 @@ function PageShell({ children }: { children: ReactNode }) {
       <main className="info-page">
         <div className="info-wrap">{children}</div>
       </main>
+      <SiteFooter />
     </>
   );
 }
@@ -90,23 +155,39 @@ function ActionLink({ href, children, external }: { href: string; children: Reac
 
 function ShopCard({ product }: { product: ShopProduct }) {
   const { add } = useCart();
+  const content = useContent();
   const [name, pack] = product.title.split('|').map((part) => part.trim());
-  const image = product.image
-    ? product.image + (product.image.includes('?') ? '&width=720' : '?width=720')
+  const initialImage = product.image
+    ? product.image + (product.image.includes('?') ? '&width=540' : '?width=540')
     : null;
+  const fallbackImage = product.title.toUpperCase().includes('NEEM') && !product.title.toUpperCase().includes('HALDI')
+    ? content.images.soap_r
+    : content.images.soap_l;
+  const [imgSrc, setImgSrc] = useState<string | null>(initialImage ?? fallbackImage);
+
+  useEffect(() => {
+    setImgSrc(initialImage ?? fallbackImage);
+  }, [initialImage, fallbackImage]);
 
   const item = {
     variantId: product.variantId,
     title: product.title,
     price: product.price,
     compareAt: product.compareAt,
-    image: product.image,
+    image: imgSrc ?? product.image,
   };
 
   return (
     <article className="shop-card">
-      {image ? (
-        <img src={image} alt={product.title} loading="lazy" />
+      {imgSrc ? (
+        <img
+          src={imgSrc}
+          alt={product.title}
+          decoding="async"
+          onError={() => {
+            setImgSrc((current) => (current && current !== fallbackImage ? fallbackImage : null));
+          }}
+        />
       ) : (
         <div className="shop-card-ph" aria-hidden="true" />
       )}
@@ -189,13 +270,14 @@ export function ShopPage() {
 }
 
 export function AboutPage() {
+  const content = useContent();
   return (
     <PageShell>
       <p className="info-eyebrow">ABOUT US</p>
       <h1 className="info-title">Purely organic,<br />rooted in ritual.</h1>
-      <p className="info-lead">{BRAND_INFO.story}</p>
+      <p className="info-lead">{content.brand.story}</p>
       <p className="info-lead" style={{ marginTop: 16, opacity: 0.85 }}>
-        {BRAND_INFO.tagline.replace(' · ', ' — ')}
+        {content.brand.tagline.replace(' · ', ' — ')}
       </p>
 
       <section className="info-section">
@@ -203,8 +285,18 @@ export function AboutPage() {
         <div className="info-grid">
           {INGREDIENTS.map(({ id, label }) => (
             <div className="info-card" key={id}>
-              <img src={INGREDIENT_IMAGES[id]} alt={INGREDIENT_LABELS[label]} />
-              <span>{INGREDIENT_LABELS[label]}</span>
+              <img
+                src={content.images[id]}
+                alt={content.ingredientLabels[label]}
+                decoding="async"
+                onError={(e) => {
+                  if (!e.currentTarget.dataset.fallback) {
+                    e.currentTarget.dataset.fallback = '1';
+                    e.currentTarget.src = DEFAULT_CONTENT.images[id];
+                  }
+                }}
+              />
+              <span>{content.ingredientLabels[label]}</span>
             </div>
           ))}
         </div>
@@ -229,6 +321,7 @@ export function AboutPage() {
 }
 
 export function ContactPage() {
+  const content = useContent();
   const [sent, setSent] = useState(false);
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -239,7 +332,7 @@ export function ContactPage() {
     const message = String(data.get('message') ?? '');
     const subject = `Website enquiry from ${name}`;
     const body = `${message}\n\nFrom: ${name} <${email}>`;
-    window.location.href = `mailto:${BRAND_INFO.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    window.location.href = `mailto:${content.brand.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     setSent(true);
   };
 
@@ -255,21 +348,21 @@ export function ContactPage() {
         <div className="info-contact-grid">
           <div className="info-panel">
             <h3>Email</h3>
-            <a className="info-text-link" href={`mailto:${BRAND_INFO.email}`}>{BRAND_INFO.email}</a>
-            <a className="info-text-link" href={`mailto:${BRAND_INFO.supportEmail}`}>{BRAND_INFO.supportEmail}</a>
+            <a className="info-text-link" href={`mailto:${content.brand.email}`}>{content.brand.email}</a>
+            <a className="info-text-link" href={`mailto:${content.brand.supportEmail}`}>{content.brand.supportEmail}</a>
           </div>
           <div className="info-panel">
             <h3>Phone</h3>
-            <a className="info-text-link" href={`tel:${BRAND_INFO.phone.replace(/\s+/g, '')}`}>
-              {BRAND_INFO.phone}
+            <a className="info-text-link" href={`tel:${content.brand.phone.replace(/\s+/g, '')}`}>
+              {content.brand.phone}
             </a>
           </div>
           <div className="info-panel">
             <h3>Follow us</h3>
-            <a className="info-text-link" href={BRAND_INFO.instagramUrl} target="_blank" rel="noopener noreferrer">
+            <a className="info-text-link" href={content.brand.instagramUrl} target="_blank" rel="noopener noreferrer">
               INSTAGRAM ↗
             </a>
-            <a className="info-text-link" href={BRAND_INFO.youtubeUrl} target="_blank" rel="noopener noreferrer">
+            <a className="info-text-link" href={content.brand.youtubeUrl} target="_blank" rel="noopener noreferrer">
               YOUTUBE ↗
             </a>
           </div>

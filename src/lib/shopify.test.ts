@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkoutUrl, formatPrice, STORE_URL } from './shopify';
+import { checkoutUrl, FALLBACK_CATALOG, fetchCatalog, formatPrice, STORE_URL } from './shopify';
 
 test('checkout permalink carries every valid line', () => {
   assert.equal(
@@ -26,4 +26,23 @@ test('checkout permalink drops invalid lines and clamps quantities', () => {
 test('prices render in the store currency', () => {
   assert.equal(formatPrice(199), 'Rs. 199');
   assert.equal(formatPrice(1250), 'Rs. 1,250');
+});
+
+test('fallback catalog provides valid products with images when remote fetch fails', async () => {
+  assert.ok(FALLBACK_CATALOG.length >= 2);
+  for (const product of FALLBACK_CATALOG) {
+    assert.match(product.variantId, /^\d+$/);
+    assert.ok(product.title.length > 0);
+    assert.ok(product.price > 0);
+    assert.ok(product.image && product.image.startsWith('https://'));
+  }
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (() => Promise.reject(new Error('offline'))) as unknown as typeof fetch;
+  try {
+    const products = await fetchCatalog();
+    assert.ok(products.length === FALLBACK_CATALOG.length);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });

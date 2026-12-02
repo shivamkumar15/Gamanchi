@@ -2,13 +2,13 @@
 const withBase = (path: string) => `${import.meta.env?.BASE_URL ?? '/'}${path.replace(/^\//, '')}`;
 
 export const COLORS = {
-  ink: '#5a2e1f',
-  head: '#c8653f',
-  sky1: '#fbeee3',
-  sky2: '#f0c9ae',
-  field: '#e9a17c',
-  prod: '#f4d2bb',
-  white: '#fff8f0',
+  ink: '#1f140d',
+  head: '#8a5a2b',
+  sky1: '#f6ede0',
+  sky2: '#ecd9c2',
+  field: '#dfc4a0',
+  prod: '#f0e2ce',
+  white: '#fbf6ee',
 } as const;
 
 export const RESULT_URLS = {
@@ -28,6 +28,12 @@ export const ASSET_URLS = {
   ingr: proxyUrl(RESULT_URLS.ingr, 2048),
   tins: proxyUrl(RESULT_URLS.tins, 2048),
   funnel: proxyUrl(RESULT_URLS.funnel, 1440),
+} as const;
+
+export const LOCAL_STAGE_URLS = {
+  drop: withBase('/assets/stage-drop.webp'),
+  plinth: withBase('/assets/stage-plinth.webp'),
+  funnel: withBase('/assets/stage-funnel.webp'),
 } as const;
 
 export const BRAND_INFO = {

@@ -1,5 +1,6 @@
 import {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
+import {AdminPage} from './AdminPage.tsx';
 import App from './App.tsx';
 import {CartDrawer, CartProvider} from './Cart.tsx';
 import {AboutPage, ContactPage, ShopPage, currentRoute} from './pages.tsx';
@@ -22,12 +23,15 @@ function RoutedApp() {
           ? "Contact Us — Gamanchi's"
           : route === 'shop'
             ? "Shop — Gamanchi's"
-            : "Gamanchi's — 100% Natural Soaps";
+            : route === 'admin'
+              ? "Admin — Gamanchi's"
+              : "Gamanchi's — 100% Natural Soaps";
   }, [route]);
 
   if (route === 'about') return <AboutPage />;
   if (route === 'contact') return <ContactPage />;
   if (route === 'shop') return <ShopPage />;
+  if (route === 'admin') return <AdminPage />;
   return <App />;
 }
 

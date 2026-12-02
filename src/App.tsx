@@ -8,13 +8,11 @@ import {
 } from './lib/canvas-keys';
 import {
   ASSET_URLS,
-  BRAND_INFO,
   COLORS,
   easeOutFigma,
   IngredientId,
-  INGREDIENT_IMAGES,
-  INGREDIENT_LABELS,
   LabelId,
+  LOCAL_STAGE_URLS,
   SOAP_IMAGES,
   SoapId,
   SPRITES,
@@ -26,11 +24,12 @@ import {
   computeMetrics,
   computeSettleTarget,
   FrameMetrics,
-  getSpriteCss,
   interpolateState,
   spriteTransform,
   StoryState,
 } from './lib/emberleaf-layout';
+import { useContent } from './lib/content';
+import { DEFAULT_CONTENT } from './lib/editable-content';
 import { formatPrice } from './lib/shopify';
 
 const NAV_LINKS: ReadonlyArray<{ label: string; targetState?: number; href?: string }> = [
@@ -58,8 +57,35 @@ const LABEL_IDS: readonly LabelId[] = [
 
 const SOAP_IDS: readonly SoapId[] = ['soap_l', 'soap_r'];
 
+const computeStepPx = (vh: number) => Math.round(Math.min(340, Math.max(200, vh * 0.36)));
+
+const getCroppedSpriteCss = (box: { w: number; h: number }, url: string, u: number) => {
+  const baseW = 400 * u;
+  const baseH = baseW * (box.h / box.w);
+  return {
+    width: `${baseW}px`,
+    height: `${baseH}px`,
+    backgroundImage: `url("${url}")`,
+    backgroundSize: '100% 100%',
+    backgroundPosition: '0 0',
+    backgroundRepeat: 'no-repeat' as const,
+  };
+};
+
+/** One caption per story state, crossfaded from scroll progress. */
+const CHAPTERS: readonly string[] = [
+  'Five botanicals, one bar',
+  'The ingredients',
+  'Gathered by hand',
+  'The blend',
+  'One slow drop',
+  'Poured into the bar',
+  'Set on travertine',
+];
+
 export default function App() {
   const { add } = useCart();
+  const content = useContent();
   const [ready, setReady] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(() =>
     typeof window !== 'undefined'
@@ -74,7 +100,7 @@ export default function App() {
   );
   const [trackHeight, setTrackHeight] = useState(() => {
     const vh = typeof window !== 'undefined' ? window.innerHeight : 900;
-    const step = Math.max(320, vh);
+    const step = computeStepPx(vh);
     return 7 * step + vh;
   });
 
@@ -90,6 +116,7 @@ export default function App() {
   const dropRef = useRef<HTMLDivElement>(null);
   const scrollHintRef = useRef<HTMLDivElement>(null);
   const progressBarRef = useRef<HTMLDivElement>(null);
+  const chapterRefs = useRef<Record<number, HTMLDivElement | null>>({});
 
   const ingredientCanvasRefs = useRef<Record<string, HTMLCanvasElement | null>>({});
   const soapCanvasRefs = useRef<Record<string, HTMLCanvasElement | null>>({});
@@ -99,7 +126,7 @@ export default function App() {
 
   const metricsRef = useRef<FrameMetrics>(metrics);
   const statesRef = useRef<StoryState[]>(buildStates(metrics));
-  const stepPxRef = useRef<number>(Math.max(320, typeof window !== 'undefined' ? window.innerHeight : 900));
+  const stepPxRef = useRef<number>(computeStepPx(typeof window !== 'undefined' ? window.innerHeight : 900));
   const lastWidthRef = useRef<number>(typeof window !== 'undefined' ? window.innerWidth : 1440);
   const lenisRef = useRef<Lenis | null>(null);
   const reducedMotionRef = useRef<boolean>(reducedMotion);
@@ -126,59 +153,85 @@ export default function App() {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  // Load fonts + stage assets + runtime canvas keys (2.5s failsafe)
+  const imageUrlsKey = JSON.stringify(content.images);
+
+  // Load hero assets fast, and hydrate off-screen stage assets asynchronously
   useEffect(() => {
     let active = true;
     const failsafe = window.setTimeout(() => {
       if (active) setReady(true);
-    }, 2500);
+    }, 350);
 
-    const fontPromise = document.fonts ? document.fonts.ready : Promise.resolve();
+    const isCrossOrigin = (url: string) => {
+      if (!/^https?:\/\//i.test(url)) return false;
+      try {
+        return new URL(url, window.location.href).origin !== window.location.origin;
+      } catch {
+        return true;
+      }
+    };
+
+    const loadWithFallback = (
+      primaryUrl: string,
+      fallbackUrl: string,
+      needsPixels: boolean,
+    ): Promise<HTMLImageElement> => {
+      const cross = isCrossOrigin(primaryUrl);
+      return loadImage(primaryUrl, needsPixels && cross)
+        .catch(() => (needsPixels && cross ? loadImage(primaryUrl, false) : Promise.reject()))
+        .catch(() => {
+          if (fallbackUrl && fallbackUrl !== primaryUrl) {
+            return loadImage(fallbackUrl, needsPixels && isCrossOrigin(fallbackUrl));
+          }
+          return Promise.reject(new Error(`Failed to load ${primaryUrl}`));
+        });
+    };
+
     const ingredientPromises = INGREDIENT_IDS.map((id) =>
-      loadImage(INGREDIENT_IMAGES[id], false).then((img) => {
+      loadWithFallback(content.images[id], DEFAULT_CONTENT.images[id], true).then((img) => {
         const canvas = ingredientCanvasRefs.current[id];
         if (active && canvas) {
-          renderWhiteKeyedCutout(img, canvas);
+          renderWhiteKeyedCutout(img, canvas, 480);
         }
       }),
     );
 
     const soapPromises = SOAP_IDS.map((id) =>
-      loadImage(SOAP_IMAGES[id].src, false).then((img) => {
+      loadWithFallback(content.images[id], DEFAULT_CONTENT.images[id], true).then((img) => {
         const canvas = soapCanvasRefs.current[id];
         if (active && canvas) {
-          renderWhiteKeyedCutout(img, canvas, 1024);
+          renderWhiteKeyedCutout(img, canvas, 768);
         }
       }),
     );
 
-    const assetsPromise = Promise.all([
-      loadImage(ASSET_URLS.funnel, true).then((img) => {
+    // Background-warm off-screen stage assets without delaying initial hero reveal
+    void Promise.allSettled([
+      loadWithFallback(LOCAL_STAGE_URLS.funnel, ASSET_URLS.funnel, true).then((img) => {
         if (active && funnelCanvasRef.current) {
           renderKeyedFunnel(img, funnelCanvasRef.current);
         }
       }),
-      loadImage(ASSET_URLS.ingr, false),
-      loadImage(ASSET_URLS.tins, false),
-      loadImage(BRAND_INFO.logoSrc, false),
-      ...ingredientPromises,
+      loadWithFallback(LOCAL_STAGE_URLS.drop, ASSET_URLS.ingr, false),
+      loadWithFallback(LOCAL_STAGE_URLS.plinth, ASSET_URLS.tins, false),
       ...soapPromises,
     ]);
 
-    Promise.all([fontPromise, assetsPromise])
-      .catch(() => {
-        // Failsafe timer or caught completion still reveals the stage
-      })
-      .finally(() => {
-        window.clearTimeout(failsafe);
-        if (active) setReady(true);
-      });
+    const heroPromise = Promise.allSettled([
+      loadWithFallback(content.images.logo, DEFAULT_CONTENT.images.logo, false),
+      ...ingredientPromises,
+    ]);
+
+    heroPromise.finally(() => {
+      window.clearTimeout(failsafe);
+      if (active) setReady(true);
+    });
 
     return () => {
       active = false;
       window.clearTimeout(failsafe);
     };
-  }, []);
+  }, [imageUrlsKey]);
 
   // Apply interpolated state to DOM layers (compositor-only transforms + opacity)
   const applyProgress = (p: number) => {
@@ -195,6 +248,18 @@ export default function App() {
     }
     if (progressBarRef.current) {
       progressBarRef.current.style.transform = `scaleX(${p / 7})`;
+    }
+
+    for (let i = 0; i < CHAPTERS.length; i++) {
+      const el = chapterRefs.current[i];
+      if (!el) continue;
+      // Portrait: states 6+ are full of product, so the caption would sit on top of it.
+      const hideInPortrait = m.isPortrait && i >= 6;
+      const o = hideInPortrait
+        ? 0
+        : Math.max(0, Math.min(1, (0.65 - Math.abs(p - i)) / 0.35));
+      el.style.opacity = String(o);
+      el.style.transform = `translate3d(0, ${(p - i) * 8}px, 0)`;
     }
 
     if (bgFieldRef.current) {
@@ -292,7 +357,7 @@ export default function App() {
       return;
     }
     const dist = Math.abs(targetState - progressRef.current);
-    const dur = durationSec ?? Math.min(1.6, Math.max(0.35, dist * 1.0));
+    const dur = durationSec ?? Math.min(0.75, Math.max(0.2, dist * 0.45));
     programmaticRef.current = true;
     lenis.scrollTo(targetY, {
       duration: dur,
@@ -311,7 +376,7 @@ export default function App() {
       const prevProgress = progressRef.current;
 
       if (vw !== lastWidthRef.current) {
-        stepPxRef.current = Math.max(320, vh);
+        stepPxRef.current = computeStepPx(vh);
         lastWidthRef.current = vw;
       }
 
@@ -328,6 +393,7 @@ export default function App() {
       if (Math.abs(window.scrollY - nextScroll) > 1) {
         window.scrollTo(0, nextScroll);
       }
+      applyProgress(prevProgress);
       requestAnimationFrame(() => {
         const measuredNavBottom = navRef.current
           ? navRef.current.getBoundingClientRect().bottom
@@ -357,7 +423,7 @@ export default function App() {
     const lenis = reducedMotion
       ? null
       : new Lenis({
-          lerp: 0.1,
+          lerp: 0.18,
           smoothWheel: true,
           syncTouch: false,
         });
@@ -372,6 +438,11 @@ export default function App() {
 
     const runSettle = () => {
       if (touchDown) return;
+      if (lenis && Math.abs(lenis.targetScroll - lenis.scroll) > 3) {
+        // Wait for Lenis wheel momentum to finish before settling to the nearest state.
+        scheduleSettle(lastInputKind);
+        return;
+      }
       const currentScroll = lenis ? lenis.scroll : window.scrollY;
       const p = currentScroll / stepPxRef.current;
       const targetState = computeSettleTarget(p, direction);
@@ -385,7 +456,7 @@ export default function App() {
       } else {
         programmaticRef.current = true;
         lenis.scrollTo(targetScroll, {
-          duration: Math.max(0.25, remaining * 1.0),
+          duration: Math.max(0.18, remaining * 0.5),
           easing: easeOutFigma,
           onComplete: () => {
             programmaticRef.current = false;
@@ -404,7 +475,7 @@ export default function App() {
         } else if (!touchDown && !programmaticRef.current) {
           runSettle();
         }
-      }, 140);
+      }, 180);
     };
 
     const onWheel = (e: WheelEvent) => {
@@ -433,6 +504,8 @@ export default function App() {
         direction = delta > 0 ? 1 : -1;
       }
       lastScrollY = y;
+      // Ignore native scroll events emitted while Lenis itself is animating scrollTo/wheel lerp.
+      if (lenis?.isScrolling) return;
       if (!touchDown && !programmaticRef.current) {
         scheduleSettle('scroll');
       }
@@ -486,13 +559,13 @@ export default function App() {
   const baseBoxPx = 400 * metrics.u;
 
   const addSoap = (id: SoapId) => {
-    const soap = SOAP_IMAGES[id];
+    const soap = { ...SOAP_IMAGES[id], ...content.soaps[id] };
     add({
       variantId: soap.variantId,
       title: `${soap.title} | ${soap.pack}`,
       price: soap.price,
       compareAt: soap.regularPrice,
-      image: soap.src,
+      image: content.images[id],
     });
   };
 
@@ -517,7 +590,7 @@ export default function App() {
         }}
       >
         <a
-          href="/"
+          href="#/"
           className="ember-nav-brand"
           aria-label="Gamanchi's Home"
           onClick={(e) => {
@@ -529,7 +602,7 @@ export default function App() {
           }}
         >
           <img
-            src={BRAND_INFO.logoSrc}
+            src={content.images.logo}
             alt="Gamanchi's"
             style={{
               height: `${metrics.navLogoH}px`,
@@ -548,7 +621,8 @@ export default function App() {
           {NAV_LINKS.map((item) => (
             <li key={item.label}>
               <a
-                href={item.href ?? '/'}
+                href={item.href ?? '#/'}
+                aria-current={item.href ? undefined : 'page'}
                 onClick={(e) => {
                   if (item.href) return;
                   e.preventDefault();
@@ -588,7 +662,7 @@ export default function App() {
           style={{
             position: 'absolute',
             inset: 0,
-            background: `linear-gradient(180deg, ${COLORS.sky1} 0%, #f8e2d1 45%, ${COLORS.sky2} 100%)`,
+            background: `linear-gradient(180deg, ${COLORS.sky1} 0%, #ecdcc6 45%, ${COLORS.sky2} 100%)`,
           }}
         />
 
@@ -655,7 +729,7 @@ export default function App() {
                 lineHeight: 1.2,
               }}
             >
-              {BRAND_INFO.tagline}
+              {content.brand.tagline}
             </span>
             <span style={{ display: 'block' }}>PURELY</span>
             <span style={{ display: 'block' }}>ORGANIC</span>
@@ -697,7 +771,7 @@ export default function App() {
           }}
         >
           <img
-            src={BRAND_INFO.logoSrc}
+            src={content.images.logo}
             alt="Gamanchi's — 100% Natural Soaps"
             style={{
               width: `${metrics.markLogoW}px`,
@@ -717,7 +791,7 @@ export default function App() {
               maxWidth: `${metrics.isPortrait ? 316 : 560}px`,
             }}
           >
-            {BRAND_INFO.story}
+            {content.brand.story}
           </p>
           <div
             style={{
@@ -731,11 +805,11 @@ export default function App() {
               letterSpacing: '0.08em',
             }}
           >
-            <a className="gamanchi-link" href={`mailto:${BRAND_INFO.email}`}>
-              {BRAND_INFO.email}
+            <a className="gamanchi-link" href={`mailto:${content.brand.email}`}>
+              {content.brand.email}
             </a>
-            <a className="gamanchi-link" href={`tel:${BRAND_INFO.phone.replace(/\s+/g, '')}`}>
-              {BRAND_INFO.phone}
+            <a className="gamanchi-link" href={`tel:${content.brand.phone.replace(/\s+/g, '')}`}>
+              {content.brand.phone}
             </a>
             <a
               className="gamanchi-link"
@@ -746,7 +820,7 @@ export default function App() {
             </a>
             <a
               className="gamanchi-link"
-              href={BRAND_INFO.instagramUrl}
+              href={content.brand.instagramUrl}
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -770,6 +844,7 @@ export default function App() {
               width: `${baseBoxPx}px`,
               height: `${baseBoxPx}px`,
               zIndex: 5,
+              opacity: 0,
               willChange: 'transform, opacity',
             }}
           />
@@ -795,7 +870,7 @@ export default function App() {
               willChange: 'transform, opacity',
             }}
           >
-            {INGREDIENT_LABELS[id]}
+            {content.ingredientLabels[id]}
           </div>
         ))}
 
@@ -810,7 +885,7 @@ export default function App() {
             zIndex: 12,
             opacity: 0,
             willChange: 'transform, opacity',
-            ...getSpriteCss(SPRITES.drop, ASSET_URLS.ingr, metrics.u),
+            ...getCroppedSpriteCss(SPRITES.drop, LOCAL_STAGE_URLS.drop, metrics.u),
           }}
         />
 
@@ -825,6 +900,7 @@ export default function App() {
             zIndex: 7,
             width: `${funPose0.w * metrics.u}px`,
             height: `${funPose0.h * metrics.u}px`,
+            transform: `translate3d(${metrics.ox + (funPose0.x - funPose0.w / 2) * metrics.u}px, ${metrics.oy + funPose0.top * metrics.u}px, 0)`,
             willChange: 'transform',
           }}
         >
@@ -847,8 +923,9 @@ export default function App() {
               left: 0,
               top: 0,
               zIndex: 8,
+              opacity: 0,
               willChange: 'transform, opacity',
-              ...getSpriteCss(SPRITES[id], ASSET_URLS.tins, metrics.u),
+              ...getCroppedSpriteCss(SPRITES[id], LOCAL_STAGE_URLS.plinth, metrics.u),
             }}
           />
         ))}
@@ -860,7 +937,7 @@ export default function App() {
             ref={(el) => {
               soapCanvasRefs.current[id] = el;
             }}
-            aria-label={SOAP_IMAGES[id].alt}
+            aria-label={content.soaps[id].alt}
             style={{
               position: 'absolute',
               left: 0,
@@ -868,6 +945,7 @@ export default function App() {
               width: `${baseBoxPx}px`,
               height: `${baseBoxPx * (SOAP_IMAGES[id].h / SOAP_IMAGES[id].w)}px`,
               zIndex: 9,
+              opacity: 0,
               filter: 'drop-shadow(0 16px 26px rgba(90, 46, 31, 0.2))',
               willChange: 'transform, opacity',
             }}
@@ -875,7 +953,7 @@ export default function App() {
         ))}
 
         {SOAP_IDS.map((id) => {
-          const item = SOAP_IMAGES[id];
+          const item = { ...SOAP_IMAGES[id], ...content.soaps[id] };
           return (
             <div
               key={`${id}-label`}
@@ -934,6 +1012,21 @@ export default function App() {
 
       <div ref={scrollHintRef} className="scroll-hint" aria-hidden="true">
         SCROLL TO EXPLORE <span aria-hidden="true">↓</span>
+      </div>
+
+      <div className="story-chapter" aria-hidden="true">
+        {CHAPTERS.map((label, i) => (
+          <div
+            key={label}
+            className="story-chapter-item"
+            ref={(el) => {
+              chapterRefs.current[i] = el;
+            }}
+          >
+            <span className="story-chapter-num">{String(i + 1).padStart(2, '0')}</span>
+            <span className="story-chapter-label">{label}</span>
+          </div>
+        ))}
       </div>
 
       <div className="story-progress" aria-hidden="true">

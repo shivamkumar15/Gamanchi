@@ -166,10 +166,14 @@ export function renderWhiteKeyedCutout(
   const ctx = targetCanvas.getContext('2d');
   if (!ctx) return;
   ctx.drawImage(img, 0, 0, w, h);
-  const imgData = ctx.getImageData(0, 0, w, h);
-  applyWhiteKeyPixels(imgData.data);
-  applyBorderShadowKeyPixels(imgData.data, w, h);
-  ctx.putImageData(imgData, 0, 0);
+  try {
+    const imgData = ctx.getImageData(0, 0, w, h);
+    applyWhiteKeyPixels(imgData.data);
+    applyBorderShadowKeyPixels(imgData.data, w, h);
+    ctx.putImageData(imgData, 0, 0);
+  } catch {
+    // Cross-origin image without CORS headers: keep the unkeyed image on canvas.
+  }
 }
 
 export function renderKeyedFunnel(img: HTMLImageElement, targetCanvas: HTMLCanvasElement): void {

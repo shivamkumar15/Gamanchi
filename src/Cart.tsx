@@ -99,6 +99,20 @@ export function CartButton() {
 
 export function CartDrawer() {
   const { items, total, isOpen, closeCart, setQuantity, remove, checkout } = useCart();
+  const [mounted, setMounted] = useState(isOpen);
+  const [shown, setShown] = useState(false);
+
+  // Keep the drawer mounted long enough to slide out, then unmount.
+  useEffect(() => {
+    if (isOpen) {
+      setMounted(true);
+      const frame = requestAnimationFrame(() => setShown(true));
+      return () => cancelAnimationFrame(frame);
+    }
+    setShown(false);
+    const timer = window.setTimeout(() => setMounted(false), 340);
+    return () => window.clearTimeout(timer);
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -113,10 +127,10 @@ export function CartDrawer() {
     };
   }, [isOpen, closeCart]);
 
-  if (!isOpen) return null;
+  if (!mounted) return null;
 
   return (
-    <div className="cart-overlay" onClick={closeCart}>
+    <div className={`cart-overlay${shown ? ' is-open' : ''}`} onClick={closeCart}>
       <aside
         className="cart-panel"
         role="dialog"
@@ -145,7 +159,16 @@ export function CartDrawer() {
               {items.map((item) => (
                 <li className="cart-line" key={item.variantId}>
                   {item.image ? (
-                    <img src={item.image} alt="" width={64} height={64} loading="lazy" />
+                    <img
+                      src={item.image}
+                      alt=""
+                      width={64}
+                      height={64}
+                      loading="lazy"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                    />
                   ) : (
                     <div className="cart-line-ph" aria-hidden="true" />
                   )}

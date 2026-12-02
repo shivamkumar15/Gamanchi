@@ -272,7 +272,7 @@ export function buildStates(m: FrameMetrics): StoryState[] {
   const minPlinthTop = Math.min(...rowPlinthTop);
   const maxSoapH = Math.max(...rowSoapW) * soapAspect;
   const goneRise = BELOW - minPlinthTop + maxSoapH + 60;
-  const lowRise = (isPortrait ? 300 : 420) + Math.max(0, BELOW - H);
+  const lowRise = (isPortrait ? 210 : 250) + Math.max(0, BELOW - H);
 
   const goneRow = makeRow(goneRise);
   const lowRow = makeRow(lowRise);
@@ -412,7 +412,7 @@ export function buildStates(m: FrameMetrics): StoryState[] {
     bgFieldO: 1,
     bgProdO: 0,
     headline: { x: headX, y: headY, dy: down, o: 0.92 },
-    blends: { x: W / 2, y: blendsY3 + shift4, o: 1 },
+    blends: { x: W / 2, y: blendsY3 + shift4, o: 0 },
     mark: { x: W / 2, y: markY7 - 18, o: 0 },
     funnel: { x: W / 2, top: funTop3 + shift4, w: funW, h: funH },
     ingredients: ingr4,
