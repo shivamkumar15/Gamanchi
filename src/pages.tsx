@@ -83,8 +83,8 @@ export function PageNav({
           <a href="#/" className="atelier-brand" aria-label="Gamanchi's Home">
             <NavSprigLogo className="atelier-brand-icon" />
             <span className="atelier-brand-text">
-              <span className="atelier-brand-top">Gamanchi&rsquo;s</span>
-              <span className="atelier-brand-bottom">Soap Atelier</span>
+              <span className="atelier-brand-top">Gamanchies</span>
+              
             </span>
           </a>
 
@@ -398,8 +398,7 @@ export function ShopPage() {
       </h1>
       <p className="info-lead">
         We craft strictly two signature botanical soaps — golden Kesar Haldi and soothing Neem Calm.
-        Choose your bar, pick a single or twin pack, and check out securely with UPI, cards, or
-        netbanking.
+        Choose your bar, pick a single or twin pack.
       </p>
 
       {failed ? (
