@@ -153,7 +153,17 @@ export function AdminPage() {
     <div className="info-page admin-page">
       <div className="info-wrap">
         <header className="admin-head">
-          <a href="#/" aria-label="Gamanchi's Home">
+          <a
+            href="#/"
+            aria-label="Gamanchi's Home"
+            onClick={(e) => {
+              if (window.location.pathname.endsWith('/admin')) {
+                e.preventDefault();
+                window.history.pushState({}, '', `${import.meta.env?.BASE_URL ?? '/'}#/`);
+                window.dispatchEvent(new PopStateEvent('popstate'));
+              }
+            }}
+          >
             <img
               src={draft?.images.logo ?? DEFAULT_CONTENT.images.logo}
               alt="Gamanchi's"

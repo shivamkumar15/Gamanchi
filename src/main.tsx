@@ -12,7 +12,11 @@ function RoutedApp() {
   useEffect(() => {
     const onChange = () => setRoute(currentRoute());
     window.addEventListener('hashchange', onChange);
-    return () => window.removeEventListener('hashchange', onChange);
+    window.addEventListener('popstate', onChange);
+    return () => {
+      window.removeEventListener('hashchange', onChange);
+      window.removeEventListener('popstate', onChange);
+    };
   }, []);
 
   useEffect(() => {

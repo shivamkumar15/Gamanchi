@@ -1,7 +1,12 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import { ArrowRight, ChevronDown, Menu, Search, X } from 'lucide-react';
 import { CartButton, useCart } from './Cart';
+import { NavSprigLogo } from './components/BotanicalArt';
+import { SearchOverlay } from './components/SearchOverlay';
+import { SoapQuizModal } from './components/SoapQuizModal';
 import { type IngredientId, type LabelId } from './lib/emberleaf-data';
 import { DEFAULT_CONTENT } from './lib/editable-content';
+import { EDITORIAL_IMAGES } from './lib/editorial-data';
 import { useContent } from './lib/content';
 import {
   checkoutUrl,
@@ -10,117 +15,207 @@ import {
   type ShopProduct,
 } from './lib/shopify';
 
-const INGREDIENTS: ReadonlyArray<{ id: IngredientId; label: LabelId }> = [
-  { id: 'i_haldi', label: 't_haldi' },
-  { id: 'i_tulsi', label: 't_tulsi' },
-  { id: 'i_kesar', label: 't_kesar' },
-  { id: 'i_sandal', label: 't_sandal' },
-  { id: 'i_neem', label: 't_neem' },
+const INGREDIENTS: ReadonlyArray<{ id: IngredientId; label: LabelId; note: string }> = [
+  { id: 'i_haldi', label: 't_haldi', note: 'Golden radiance & gentle skin renewal' },
+  { id: 'i_tulsi', label: 't_tulsi', note: 'Sacred purifying botanical clarity' },
+  { id: 'i_kesar', label: 't_kesar', note: 'Rich saffron luminosity & warmth' },
+  { id: 'i_sandal', label: 't_sandal', note: 'Cooling woodsy calm & smooth finish' },
+  { id: 'i_neem', label: 't_neem', note: 'Clarifying herbal protection for all skin' },
 ];
 
 export function currentRoute(): string {
-  return window.location.hash.replace(/^#\/?/, '').split('?')[0] || 'home';
+  const pathname = window.location.pathname.replace(/\/+$/, '');
+  if (pathname === '/admin' || pathname.endsWith('/admin')) return 'admin';
+  const hash = window.location.hash.replace(/^#\/?/, '');
+  return hash.split('?')[0] || 'home';
 }
 
-const PAGE_LINKS: ReadonlyArray<{ label: string; route: string; href: string }> = [
-  { label: 'HOME', route: 'home', href: '#/' },
-  { label: 'SHOP', route: 'shop', href: '#/shop' },
-  { label: 'ABOUT', route: 'about', href: '#/about' },
-  { label: 'CONTACT', route: 'contact', href: '#/contact' },
-];
-
-function PageNav() {
-  const content = useContent();
+export function PageNav({
+  variant = 'light',
+  onOpenQuiz,
+}: {
+  variant?: 'hero' | 'light';
+  onOpenQuiz?: () => void;
+}) {
   const route = currentRoute();
+  const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [internalQuizOpen, setInternalQuizOpen] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 36);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const handleFindYourSoap = () => {
+    setMenuOpen(false);
+    if (onOpenQuiz) {
+      onOpenQuiz();
+      return;
+    }
+    setInternalQuizOpen(true);
+  };
+
+  const handleGiftSets = () => {
+    setMenuOpen(false);
+    if (route === 'home') {
+      document.getElementById('gift-sets')?.scrollIntoView({ behavior: 'smooth' });
+    } else {
+      window.location.hash = '#/shop';
+    }
+  };
+
+  const navClass = [
+    'atelier-nav',
+    variant === 'hero' ? 'atelier-nav--hero' : 'atelier-nav--light',
+    scrolled ? 'is-scrolled' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <nav
-      className="ember-nav ember-nav--page"
-      aria-label="Primary"
-      style={{
-        paddingTop: 'calc(18px + env(safe-area-inset-top))',
-        paddingLeft: 'calc(24px + env(safe-area-inset-left))',
-        paddingRight: 'calc(24px + env(safe-area-inset-right))',
-      }}
-    >
-      <a href="#/" className="ember-nav-brand" aria-label="Gamanchi's Home">
-        <img
-          src={content.images.logo}
-          alt="Gamanchi's"
-          width={53}
-          height={30}
-          style={{ height: '30px', width: 'auto', display: 'block' }}
-          onError={(e) => {
-            if (!e.currentTarget.dataset.fallback) {
-              e.currentTarget.dataset.fallback = '1';
-              e.currentTarget.src = DEFAULT_CONTENT.images.logo;
-            }
-          }}
-        />
-      </a>
-      <ul
-        className="ember-nav-links"
-        style={{
-          gap: 'clamp(8px, 2.2vw, 24px)',
-          fontSize: 'clamp(10px, 1.3vw, 13px)',
-          letterSpacing: '0.08em',
-        }}
-      >
-        {PAGE_LINKS.map((link) => (
-          <li key={link.label}>
-            <a href={link.href} aria-current={route === link.route ? 'page' : undefined}>
-              {link.label}
+    <>
+      <header className={navClass}>
+        <div className="atelier-nav-inner">
+          <a href="#/" className="atelier-brand" aria-label="Gamanchi's Home">
+            <NavSprigLogo className="atelier-brand-icon" />
+            <span className="atelier-brand-text">
+              <span className="atelier-brand-top">Gamanchi&rsquo;s</span>
+              <span className="atelier-brand-bottom">Soap Atelier</span>
+            </span>
+          </a>
+
+          <nav className="atelier-nav-links" aria-label="Primary">
+            <a
+              href="#/shop"
+              className={route === 'shop' ? 'is-active' : undefined}
+              aria-current={route === 'shop' ? 'page' : undefined}
+            >
+              Shop <ChevronDown size={13} strokeWidth={1.6} aria-hidden="true" />
             </a>
-          </li>
-        ))}
-        <li><CartButton /></li>
-      </ul>
-    </nav>
+            <button type="button" className="nav-link-btn" onClick={handleFindYourSoap}>
+              Find Your Soap
+            </button>
+            <a
+              href="#/about"
+              className={route === 'about' ? 'is-active' : undefined}
+              aria-current={route === 'about' ? 'page' : undefined}
+            >
+              Our Story
+            </a>
+            <button type="button" className="nav-link-btn" onClick={handleGiftSets}>
+              Gift Sets
+            </button>
+            <a
+              href="#/contact"
+              className={route === 'contact' ? 'is-active' : undefined}
+              aria-current={route === 'contact' ? 'page' : undefined}
+            >
+              Contact
+            </a>
+          </nav>
+
+          <div className="atelier-nav-utils">
+            <button
+              type="button"
+              className="nav-icon-btn"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Search soaps"
+            >
+              <Search size={17} strokeWidth={1.5} />
+            </button>
+            <CartButton />
+            <button
+              type="button"
+              className="nav-icon-btn nav-mobile-toggle"
+              onClick={() => setMenuOpen((o) => !o)}
+              aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={menuOpen}
+            >
+              {menuOpen ? <X size={20} strokeWidth={1.5} /> : <Menu size={20} strokeWidth={1.5} />}
+            </button>
+          </div>
+        </div>
+
+        {menuOpen ? (
+          <div className="atelier-mobile-menu">
+            <a href="#/shop" onClick={() => setMenuOpen(false)}>
+              Shop Collection
+            </a>
+            <button type="button" onClick={handleFindYourSoap}>
+              Find Your Soap
+            </button>
+            <a href="#/about" onClick={() => setMenuOpen(false)}>
+              Our Story
+            </a>
+            <button type="button" onClick={handleGiftSets}>
+              Gift Sets
+            </button>
+            <a href="#/contact" onClick={() => setMenuOpen(false)}>
+              Contact
+            </a>
+          </div>
+        ) : null}
+      </header>
+
+      <SearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
+      {!onOpenQuiz ? (
+        <SoapQuizModal open={internalQuizOpen} onClose={() => setInternalQuizOpen(false)} />
+      ) : null}
+    </>
   );
 }
 
-function SiteFooter() {
+export function SiteFooter() {
   const content = useContent();
   return (
-    <footer className="site-footer">
-      <div className="site-footer-inner">
-        <div className="site-footer-brand">
-          <img
-            src={content.images.logo}
-            alt="Gamanchi's"
-            width={60}
-            height={34}
-            loading="lazy"
-            decoding="async"
-            onError={(e) => {
-              if (!e.currentTarget.dataset.fallback) {
-                e.currentTarget.dataset.fallback = '1';
-                e.currentTarget.src = DEFAULT_CONTENT.images.logo;
-              }
-            }}
-          />
-          <p className="site-footer-tag">{content.brand.tagline}</p>
+    <footer className="atelier-footer">
+      <div className="atelier-footer-inner">
+        <div className="atelier-footer-brand">
+          <a href="#/" className="atelier-brand" aria-label="Gamanchi's Home">
+            <NavSprigLogo className="atelier-brand-icon" />
+            <span className="atelier-brand-text">
+              <span className="atelier-brand-top">Gamanchi&rsquo;s</span>
+              <span className="atelier-brand-bottom">Soap Atelier</span>
+            </span>
+          </a>
+          <p className="atelier-footer-tag">{content.brand.tagline}</p>
+          <p className="atelier-footer-story">{content.brand.story}</p>
         </div>
-        <div className="site-footer-cols">
+
+        <div className="atelier-footer-cols">
           <div>
             <h4>Shop</h4>
-            <a href="#/shop">Soaps</a>
-            <a href="#/shop">Combos</a>
+            <a href="#/shop">All Soaps</a>
+            <a href="#/shop">Single Bars</a>
+            <a href="#/shop">Gift Sets &amp; Combos</a>
           </div>
           <div>
-            <h4>Company</h4>
-            <a href="#/about">About us</a>
-            <a href="#/contact">Contact</a>
+            <h4>Atelier</h4>
+            <a href="#/about">Our Story</a>
+            <a href="#/about">Botanical Ingredients</a>
+            <a href="#/contact">Contact Us</a>
           </div>
           <div>
-            <h4>Reach us</h4>
+            <h4>Reach Us</h4>
             <a href={`mailto:${content.brand.email}`}>{content.brand.email}</a>
             <a href={`tel:${content.brand.phone.replace(/\s+/g, '')}`}>{content.brand.phone}</a>
+            <a href={content.brand.instagramUrl} target="_blank" rel="noopener noreferrer">
+              Instagram ↗
+            </a>
+            <a href={content.brand.youtubeUrl} target="_blank" rel="noopener noreferrer">
+              YouTube ↗
+            </a>
           </div>
         </div>
       </div>
-      <div className="site-footer-base">
-        <span>© {new Date().getFullYear()} Gamanchi's. All rights reserved.</span>
-        <span>100% natural · chemical-free</span>
+
+      <div className="atelier-footer-base">
+        <span>&copy; {new Date().getFullYear()} Gamanchi&rsquo;s Soap Atelier. All rights reserved.</span>
+        <span>100% Natural · Skin Friendly · Handcrafted</span>
       </div>
     </footer>
   );
@@ -131,89 +226,137 @@ function PageShell({ children }: { children: ReactNode }) {
     window.scrollTo(0, 0);
   }, []);
   return (
-    <>
-      <PageNav />
+    <div className="atelier-page-wrap">
+      <PageNav variant="light" />
       <main className="info-page">
         <div className="info-wrap">{children}</div>
       </main>
       <SiteFooter />
-    </>
+    </div>
   );
 }
 
-function ActionLink({ href, children, external }: { href: string; children: ReactNode; external?: boolean }) {
-  return (
-    <a
-      className="info-btn"
-      href={href}
-      {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-    >
-      {children}
-    </a>
-  );
+interface GroupedSoap {
+  id: 'kesar-haldi' | 'neem-calm';
+  title: string;
+  subtitle: string;
+  notes: string;
+  image: string;
+  variants: ShopProduct[];
 }
 
-function ShopCard({ product }: { product: ShopProduct }) {
+function buildTwoSoapGroups(products: ShopProduct[]): GroupedSoap[] {
+  const kesarVariants = products.filter(
+    (p) => p.title.toUpperCase().includes('KESAR') && !p.title.toUpperCase().includes('COMBO'),
+  );
+  const neemVariants = products.filter(
+    (p) => p.title.toUpperCase().includes('NEEM') && !p.title.toUpperCase().includes('COMBO') && !p.title.toUpperCase().includes('HALDI'),
+  );
+
+  return [
+    {
+      id: 'kesar-haldi',
+      title: 'Kesar Haldi',
+      subtitle: 'Brightening · Warm Saffron',
+      notes: 'Handcrafted with Kashmiri saffron, golden wild turmeric & nourishing botanical oils.',
+      image: EDITORIAL_IMAGES.cardOatHaldi,
+      variants: kesarVariants.length
+        ? kesarVariants
+        : [
+            {
+              variantId: '47792332570864',
+              title: 'KESAR HALDI GLOW | Pack of 1',
+              price: 199,
+              compareAt: 299,
+              image: EDITORIAL_IMAGES.cardOatHaldi,
+              available: true,
+            },
+          ],
+    },
+    {
+      id: 'neem-calm',
+      title: 'Neem Calm',
+      subtitle: 'Fresh · Tulsi & Neem',
+      notes: 'Small-batch clarifying blend of cooling neem leaf & sacred tulsi for gentle daily balance.',
+      image: EDITORIAL_IMAGES.cardTulsiNeem,
+      variants: neemVariants.length
+        ? neemVariants
+        : [
+            {
+              variantId: '47803195523312',
+              title: 'TULSI NEEM CALM | Pack of 1',
+              price: 199,
+              compareAt: 299,
+              image: EDITORIAL_IMAGES.cardTulsiNeem,
+              available: true,
+            },
+          ],
+    },
+  ];
+}
+
+function TwoSoapShopCard({ soap }: { soap: GroupedSoap }) {
   const { add } = useCart();
-  const content = useContent();
-  const [name, pack] = product.title.split('|').map((part) => part.trim());
-  const initialImage = product.image
-    ? product.image + (product.image.includes('?') ? '&width=540' : '?width=540')
-    : null;
-  const fallbackImage = product.title.toUpperCase().includes('NEEM') && !product.title.toUpperCase().includes('HALDI')
-    ? content.images.soap_r
-    : content.images.soap_l;
-  const [imgSrc, setImgSrc] = useState<string | null>(initialImage ?? fallbackImage);
-
-  useEffect(() => {
-    setImgSrc(initialImage ?? fallbackImage);
-  }, [initialImage, fallbackImage]);
+  const [selectedIdx, setSelectedIdx] = useState(0);
+  const activeVariant = soap.variants[selectedIdx] ?? soap.variants[0];
+  const packLabel = activeVariant.title.split('|')[1]?.trim() || 'Pack of 1';
 
   const item = {
-    variantId: product.variantId,
-    title: product.title,
-    price: product.price,
-    compareAt: product.compareAt,
-    image: imgSrc ?? product.image,
+    variantId: activeVariant.variantId,
+    title: `${soap.title} | ${packLabel}`,
+    price: activeVariant.price,
+    compareAt: activeVariant.compareAt,
+    image: soap.image,
   };
 
   return (
-    <article className="shop-card">
-      {imgSrc ? (
-        <img
-          src={imgSrc}
-          alt={product.title}
-          decoding="async"
-          onError={() => {
-            setImgSrc((current) => (current && current !== fallbackImage ? fallbackImage : null));
-          }}
-        />
-      ) : (
-        <div className="shop-card-ph" aria-hidden="true" />
-      )}
+    <article className="shop-arch-card">
+      <div className="shop-arch-frame">
+        <img src={soap.image} alt={`${soap.title} handmade natural soap`} decoding="async" />
+      </div>
       <div className="shop-card-body">
-        <h2>{name}</h2>
-        {pack ? <p className="shop-pack">{pack.toUpperCase()}</p> : null}
+        <h2>{soap.title}</h2>
+        <p className="shop-pack">{soap.subtitle}</p>
+        <p className="shop-notes">{soap.notes}</p>
+        {soap.variants.length > 1 ? (
+          <div className="shop-pack-pills" role="group" aria-label={`Pack options for ${soap.title}`}>
+            {soap.variants.map((variant, idx) => {
+              const label = variant.title.split('|')[1]?.trim() || `Option ${idx + 1}`;
+              return (
+                <button
+                  key={variant.variantId}
+                  type="button"
+                  className={`pack-pill${idx === selectedIdx ? ' is-active' : ''}`}
+                  onClick={() => setSelectedIdx(idx)}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="shop-pack">{packLabel}</p>
+        )}
         <p className="shop-price">
-          {formatPrice(product.price)}
-          {product.compareAt ? <s>{formatPrice(product.compareAt)}</s> : null}
+          {formatPrice(activeVariant.price)}
+          {activeVariant.compareAt ? <s>{formatPrice(activeVariant.compareAt)}</s> : null}
         </p>
       </div>
       <div className="shop-actions">
         <button
           type="button"
-          className="shop-btn"
-          disabled={!product.available}
+          className="pill-btn dark"
+          disabled={!activeVariant.available}
           onClick={() => add(item)}
         >
-          {product.available ? 'ADD TO CART' : 'SOLD OUT'}
+          {activeVariant.available ? 'ADD TO BAG' : 'SOLD OUT'}
         </button>
         <button
           type="button"
-          className="shop-btn ghost"
-          disabled={!product.available}
+          className="pill-btn outline-dark"
+          disabled={!activeVariant.available}
           onClick={() =>
-            window.location.assign(checkoutUrl([{ variantId: product.variantId, qty: 1 }]))
+            window.location.assign(checkoutUrl([{ variantId: activeVariant.variantId, qty: 1 }]))
           }
         >
           BUY NOW
@@ -224,6 +367,7 @@ function ShopCard({ product }: { product: ShopProduct }) {
 }
 
 export function ShopPage() {
+  const { add } = useCart();
   const [products, setProducts] = useState<ShopProduct[] | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -241,13 +385,21 @@ export function ShopPage() {
     };
   }, []);
 
+  const soaps = products ? buildTwoSoapGroups(products) : [];
+  const combo = products?.find((p) => p.title.toUpperCase().includes('COMBO'));
+
   return (
     <PageShell>
-      <p className="info-eyebrow">SHOP</p>
-      <h1 className="info-title">The soap<br />ritual.</h1>
+      <p className="info-eyebrow">THE COLLECTION · 2 SIGNATURE SOAPS</p>
+      <h1 className="info-title">
+        Two pure bars.
+        <br />
+        <em>One daily ritual.</em>
+      </h1>
       <p className="info-lead">
-        Handcrafted, 100% natural bars for every skin type. Pick a blend, add it to your cart and
-        check out securely with UPI, cards or netbanking.
+        We craft strictly two signature botanical soaps — golden Kesar Haldi and soothing Neem Calm.
+        Choose your bar, pick a single or twin pack, and check out securely with UPI, cards, or
+        netbanking.
       </p>
 
       {failed ? (
@@ -255,15 +407,53 @@ export function ShopPage() {
       ) : products === null ? (
         <p className="shop-status">LOADING SOAPS…</p>
       ) : (
-        <div className="shop-grid">
-          {products.map((product) => (
-            <ShopCard key={product.variantId} product={product} />
-          ))}
-        </div>
+        <>
+          <div className="shop-grid shop-grid--two">
+            {soaps.map((soap) => (
+              <TwoSoapShopCard key={soap.id} soap={soap} />
+            ))}
+          </div>
+
+          {combo ? (
+            <div className="shop-combo-banner">
+              <div className="shop-combo-media">
+                <img src={EDITORIAL_IMAGES.giftBox} alt="Kesar Haldi and Neem Calm duo gift box" />
+              </div>
+              <div className="shop-combo-copy">
+                <p className="shop-pack">BOTH SIGNATURE BARS · GIFT READY</p>
+                <h2>Kesar Haldi &amp; Neem Calm Duo</h2>
+                <p>
+                  Can&rsquo;t decide between morning glow and evening calm? Take one of each in our
+                  wrapped twin set for {formatPrice(combo.price)}{' '}
+                  {combo.compareAt ? <s>{formatPrice(combo.compareAt)}</s> : null}.
+                </p>
+              </div>
+              <div className="shop-combo-actions">
+                <button
+                  type="button"
+                  className="pill-btn dark"
+                  onClick={() =>
+                    add({
+                      variantId: combo.variantId,
+                      title: combo.title,
+                      price: combo.price,
+                      compareAt: combo.compareAt,
+                      image: EDITORIAL_IMAGES.giftBox,
+                    })
+                  }
+                >
+                  ADD DUO TO BAG <ArrowRight size={14} />
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </>
       )}
 
       <div className="info-actions">
-        <ActionLink href="#/contact">QUESTIONS? CONTACT US</ActionLink>
+        <a className="pill-btn outline-dark" href="#/contact">
+          QUESTIONS? CONTACT US <ArrowRight size={14} />
+        </a>
       </div>
     </PageShell>
   );
@@ -273,48 +463,64 @@ export function AboutPage() {
   const content = useContent();
   return (
     <PageShell>
-      <p className="info-eyebrow">ABOUT US</p>
-      <h1 className="info-title">Purely organic,<br />rooted in ritual.</h1>
+      <p className="info-eyebrow">MADE WITH INTENTION</p>
+      <h1 className="info-title">
+        Not just soap.
+        <br />
+        <em>A quiet ritual.</em>
+      </h1>
       <p className="info-lead">{content.brand.story}</p>
-      <p className="info-lead" style={{ marginTop: 16, opacity: 0.85 }}>
-        {content.brand.tagline.replace(' · ', ' — ')}
-      </p>
+
+      <div className="about-hero-split">
+        <div className="about-photo-frame">
+          <img
+            src={EDITORIAL_IMAGES.storyCraft}
+            alt="Handcrafted sage botanical soap bars resting on travertine with fresh tulsi leaves"
+          />
+        </div>
+        <div className="about-philosophy">
+          <h2>What we stand for</h2>
+          <ul className="info-list">
+            <li>100% natural, sulfate-free &amp; chemical-free formulations</li>
+            <li>Gentle, cold-cured nourishment tailored for all skin types</li>
+            <li>Inspired by timeless Indian botanical rituals &amp; apothecary craft</li>
+            <li>Honest ingredients: Haldi, Tulsi, Kesar, Red Sandalwood &amp; Neem</li>
+          </ul>
+        </div>
+      </div>
 
       <section className="info-section">
-        <h2>Our ingredients</h2>
+        <h2>Our botanical pantry</h2>
         <div className="info-grid">
-          {INGREDIENTS.map(({ id, label }) => (
+          {INGREDIENTS.map(({ id, label, note }) => (
             <div className="info-card" key={id}>
-              <img
-                src={content.images[id]}
-                alt={content.ingredientLabels[label]}
-                decoding="async"
-                onError={(e) => {
-                  if (!e.currentTarget.dataset.fallback) {
-                    e.currentTarget.dataset.fallback = '1';
-                    e.currentTarget.src = DEFAULT_CONTENT.images[id];
-                  }
-                }}
-              />
+              <div className="info-card-disc">
+                <img
+                  src={content.images[id]}
+                  alt={content.ingredientLabels[label]}
+                  decoding="async"
+                  onError={(e) => {
+                    if (!e.currentTarget.dataset.fallback) {
+                      e.currentTarget.dataset.fallback = '1';
+                      e.currentTarget.src = DEFAULT_CONTENT.images[id];
+                    }
+                  }}
+                />
+              </div>
               <span>{content.ingredientLabels[label]}</span>
+              <p>{note}</p>
             </div>
           ))}
         </div>
       </section>
 
-      <section className="info-section">
-        <h2>What we stand for</h2>
-        <ul className="info-list">
-          <li>100% natural, chemical-free soaps</li>
-          <li>Made for all skin types</li>
-          <li>Inspired by age-old Indian rituals and remedies</li>
-          <li>Honest ingredients: Haldi, Tulsi, Kesar, Red Sandalwood and Neem</li>
-        </ul>
-      </section>
-
       <div className="info-actions">
-        <ActionLink href="#/shop">SHOP THE SOAPS</ActionLink>
-        <ActionLink href="#/contact">CONTACT US</ActionLink>
+        <a className="pill-btn dark" href="#/shop">
+          DISCOVER THE COLLECTION <ArrowRight size={14} />
+        </a>
+        <a className="pill-btn outline-dark" href="#/contact">
+          CONTACT US <ArrowRight size={14} />
+        </a>
       </div>
     </PageShell>
   );
@@ -339,17 +545,26 @@ export function ContactPage() {
   return (
     <PageShell>
       <p className="info-eyebrow">CONTACT US</p>
-      <h1 className="info-title">We'd love to<br />hear from you.</h1>
+      <h1 className="info-title">
+        We&rsquo;d love to
+        <br />
+        <em>hear from you.</em>
+      </h1>
       <p className="info-lead">
-        Questions about our soaps, ingredients or an order? Reach out and we'll get back to you.
+        Questions about our botanical blends, custom gift sets, or an order? Reach out and we will
+        be delighted to assist.
       </p>
 
       <section className="info-section">
         <div className="info-contact-grid">
           <div className="info-panel">
             <h3>Email</h3>
-            <a className="info-text-link" href={`mailto:${content.brand.email}`}>{content.brand.email}</a>
-            <a className="info-text-link" href={`mailto:${content.brand.supportEmail}`}>{content.brand.supportEmail}</a>
+            <a className="info-text-link" href={`mailto:${content.brand.email}`}>
+              {content.brand.email}
+            </a>
+            <a className="info-text-link" href={`mailto:${content.brand.supportEmail}`}>
+              {content.brand.supportEmail}
+            </a>
           </div>
           <div className="info-panel">
             <h3>Phone</h3>
@@ -358,12 +573,22 @@ export function ContactPage() {
             </a>
           </div>
           <div className="info-panel">
-            <h3>Follow us</h3>
-            <a className="info-text-link" href={content.brand.instagramUrl} target="_blank" rel="noopener noreferrer">
-              INSTAGRAM ↗
+            <h3>Follow Us</h3>
+            <a
+              className="info-text-link"
+              href={content.brand.instagramUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Instagram ↗
             </a>
-            <a className="info-text-link" href={content.brand.youtubeUrl} target="_blank" rel="noopener noreferrer">
-              YOUTUBE ↗
+            <a
+              className="info-text-link"
+              href={content.brand.youtubeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              YouTube ↗
             </a>
           </div>
         </div>
@@ -384,18 +609,22 @@ export function ContactPage() {
             Message
             <textarea name="message" rows={5} required />
           </label>
-          <button type="submit">OPEN EMAIL APP ↗</button>
+          <button type="submit" className="pill-btn dark">
+            OPEN EMAIL APP ↗
+          </button>
+          {sent ? (
+            <p className="info-note">Your email app should open shortly with your message ready.</p>
+          ) : null}
         </form>
-        <p className="info-note">
-          {sent
-            ? 'Your email app should open with the message ready to send.'
-            : 'This opens your email app with the message ready to send.'}
-        </p>
       </section>
 
       <div className="info-actions">
-        <ActionLink href="#/">BACK TO HOME</ActionLink>
-        <ActionLink href="#/about">ABOUT US</ActionLink>
+        <a className="pill-btn outline-dark" href="#/">
+          BACK TO HOME
+        </a>
+        <a className="pill-btn outline-dark" href="#/about">
+          OUR STORY
+        </a>
       </div>
     </PageShell>
   );

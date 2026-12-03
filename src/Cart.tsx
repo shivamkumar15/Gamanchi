@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { ShoppingBag, X } from 'lucide-react';
 import {
   addItem,
   cartCount,
@@ -91,8 +92,14 @@ export function useCart(): CartApi {
 export function CartButton() {
   const { count, openCart } = useCart();
   return (
-    <button type="button" className="ember-cart" onClick={openCart} aria-label={`Cart, ${count} items`}>
-      CART ({count})
+    <button
+      type="button"
+      className="nav-bag-btn"
+      onClick={openCart}
+      aria-label={`Shopping bag, ${count} items`}
+    >
+      <ShoppingBag size={17} strokeWidth={1.5} />
+      <span>({count})</span>
     </button>
   );
 }
@@ -102,7 +109,6 @@ export function CartDrawer() {
   const [mounted, setMounted] = useState(isOpen);
   const [shown, setShown] = useState(false);
 
-  // Keep the drawer mounted long enough to slide out, then unmount.
   useEffect(() => {
     if (isOpen) {
       setMounted(true);
@@ -135,22 +141,27 @@ export function CartDrawer() {
         className="cart-panel"
         role="dialog"
         aria-modal="true"
-        aria-label="Shopping cart"
-        data-lenis-prevent
+        aria-label="Shopping bag"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="cart-head">
-          <h2>YOUR CART</h2>
-          <button type="button" className="cart-close" onClick={closeCart} aria-label="Close cart" autoFocus>
-            ×
+          <h2>Your Bag</h2>
+          <button
+            type="button"
+            className="cart-close"
+            onClick={closeCart}
+            aria-label="Close bag"
+            autoFocus
+          >
+            <X size={20} strokeWidth={1.5} />
           </button>
         </div>
 
         {items.length === 0 ? (
           <div className="cart-empty">
-            <p>Your cart is empty.</p>
-            <a className="info-btn" href="#/shop" onClick={closeCart}>
-              BROWSE SOAPS
+            <p>Your ritual bag is currently empty.</p>
+            <a className="pill-btn dark" href="#/shop" onClick={closeCart}>
+              EXPLORE THE COLLECTION →
             </a>
           </div>
         ) : (
@@ -162,8 +173,8 @@ export function CartDrawer() {
                     <img
                       src={item.image}
                       alt=""
-                      width={64}
-                      height={64}
+                      width={68}
+                      height={84}
                       loading="lazy"
                       onError={(e) => {
                         e.currentTarget.style.display = 'none';
@@ -172,37 +183,39 @@ export function CartDrawer() {
                   ) : (
                     <div className="cart-line-ph" aria-hidden="true" />
                   )}
-                  <div>
+                  <div className="cart-line-body">
                     <p className="cart-line-title">{item.title}</p>
                     <p className="cart-line-price">
                       {formatPrice(item.price)}
                       {item.compareAt ? <s>{formatPrice(item.compareAt)}</s> : null}
                     </p>
-                    <div className="cart-qty">
+                    <div className="cart-line-controls">
+                      <div className="cart-qty">
+                        <button
+                          type="button"
+                          onClick={() => setQuantity(item.variantId, item.qty - 1)}
+                          aria-label={`Decrease quantity of ${item.title}`}
+                        >
+                          −
+                        </button>
+                        <span aria-live="polite">{item.qty}</span>
+                        <button
+                          type="button"
+                          onClick={() => setQuantity(item.variantId, item.qty + 1)}
+                          aria-label={`Increase quantity of ${item.title}`}
+                        >
+                          +
+                        </button>
+                      </div>
                       <button
                         type="button"
-                        onClick={() => setQuantity(item.variantId, item.qty - 1)}
-                        aria-label={`Decrease quantity of ${item.title}`}
+                        className="cart-remove"
+                        onClick={() => remove(item.variantId)}
+                        aria-label={`Remove ${item.title}`}
                       >
-                        −
-                      </button>
-                      <span aria-live="polite">{item.qty}</span>
-                      <button
-                        type="button"
-                        onClick={() => setQuantity(item.variantId, item.qty + 1)}
-                        aria-label={`Increase quantity of ${item.title}`}
-                      >
-                        +
+                        Remove
                       </button>
                     </div>
-                    <button
-                      type="button"
-                      className="cart-remove"
-                      onClick={() => remove(item.variantId)}
-                      aria-label={`Remove ${item.title}`}
-                    >
-                      REMOVE
-                    </button>
                   </div>
                 </li>
               ))}
@@ -210,15 +223,15 @@ export function CartDrawer() {
 
             <div className="cart-foot">
               <div className="cart-total">
-                <span>SUBTOTAL</span>
+                <span>Subtotal</span>
                 <span>{formatPrice(total)}</span>
               </div>
               <p className="cart-note">Shipping and taxes are calculated at checkout.</p>
-              <button type="button" className="cart-checkout" onClick={checkout}>
-                CHECKOUT
+              <button type="button" className="pill-btn dark cart-checkout-btn" onClick={checkout}>
+                PROCEED TO CHECKOUT →
               </button>
               <button type="button" className="cart-continue" onClick={closeCart}>
-                CONTINUE SHOPPING
+                Continue shopping
               </button>
             </div>
           </>

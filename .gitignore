@@ -6,4 +6,9 @@ coverage/
 *.log
 data/
 .env*
-!.env.example
+.env.example
+.env.local
+.gitignore
+.claude
+.agents
+.freebuff
