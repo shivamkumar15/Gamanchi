@@ -55,6 +55,22 @@ export function readCookie(header: string | undefined, name: string): string | n
   return null;
 }
 
+/** Compares the Origin host to the request host, trusting a proxy's X-Forwarded-Host. */
+export function sameOrigin(
+  origin: string | undefined,
+  host: string | undefined,
+  forwardedHost?: string,
+): boolean {
+  if (!origin) return true;
+  const target = (forwardedHost ?? host ?? '').split(',')[0].trim();
+  if (!target) return false;
+  try {
+    return new URL(origin).hostname === new URL(`http://${target}`).hostname;
+  } catch {
+    return false;
+  }
+}
+
 /** Fixed-window lockout, keyed by client IP. Nothing is persisted. */
 export class LoginLimiter {
   private attempts = new Map<string, { count: number; until: number }>();

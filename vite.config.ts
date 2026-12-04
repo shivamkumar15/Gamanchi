@@ -39,8 +39,9 @@ export default defineConfig(() => {
     },
     server: {
       // The Express admin API runs on 3001 in dev; the built app serves it itself.
+      // changeOrigin stays false so the Host header (and the server's origin check) sees the browser's host.
       proxy: {
-        '/api': 'http://localhost:3001',
+        '/api': { target: 'http://localhost:3001', changeOrigin: false },
       },
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.

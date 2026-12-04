@@ -9,6 +9,7 @@ import {
   hashPassword,
   LoginLimiter,
   readCookie,
+  sameOrigin,
   SESSION_COOKIE,
   signSession,
   verifyPassword,
@@ -47,14 +48,8 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '12mb' }));
 
-function sameOrigin(req: Request): boolean {
-  const origin = req.get('origin');
-  if (!origin) return true;
-  try {
-    return new URL(origin).host === req.get('host');
-  } catch {
-    return false;
-  }
+function isSameOrigin(req: Request): boolean {
+  return sameOrigin(req.get('origin'), req.get('host'), req.get('x-forwarded-host'));
 }
 
 function requireAuth(req: Request, res: Response, next: NextFunction): void {
@@ -112,7 +107,7 @@ app.get('/api/content', (_req, res) => {
 });
 
 app.put('/api/content', requireAuth, (req, res) => {
-  if (!sameOrigin(req)) {
+  if (!isSameOrigin(req)) {
     res.status(403).json({ error: 'Cross-origin request rejected.' });
     return;
   }
@@ -138,7 +133,7 @@ app.get('/api/media/:file', (req, res) => {
 });
 
 app.post('/api/media', requireAuth, (req, res) => {
-  if (!sameOrigin(req)) {
+  if (!isSameOrigin(req)) {
     res.status(403).json({ error: 'Cross-origin request rejected.' });
     return;
   }

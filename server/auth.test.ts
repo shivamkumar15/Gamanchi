@@ -5,6 +5,8 @@ import {
   hashPassword,
   LoginLimiter,
   readCookie,
+  sameOrigin,
+  SESSION_COOKIE,
   signSession,
   verifyPassword,
   verifySession,
@@ -39,6 +41,18 @@ test('session token is signed, scoped to a user and expires', () => {
 test('cookie parsing reads the named value', () => {
   assert.equal(readCookie('a=1; gamanchi_admin=abc%2Bdef; b=2', 'gamanchi_admin'), 'abc+def');
   assert.equal(readCookie(undefined, 'gamanchi_admin'), null);
+});
+
+test('origin check accepts same host (ports ignored) and rejects another site', () => {
+  assert.equal(sameOrigin('http://127.0.0.1:3000', '127.0.0.1:3000'), true);
+  assert.equal(sameOrigin('https://gamanchis.com', 'gamanchis.com'), true);
+  assert.equal(sameOrigin('http://gamanchis.com:8080', 'gamanchis.com:3001'), true);
+  assert.equal(sameOrigin('https://evil.example', 'gamanchis.com'), false);
+  assert.equal(sameOrigin('https://gamanchis.com.evil.example', 'gamanchis.com'), false);
+  assert.equal(sameOrigin(undefined, 'gamanchis.com'), true);
+  assert.equal(sameOrigin('http://gamanchis.com', undefined), false);
+  assert.equal(sameOrigin('not a url', 'gamanchis.com'), false);
+  assert.equal(sameOrigin('http://gamanchis.com', 'proxy:3001', 'gamanchis.com'), true);
 });
 
 test('login limiter locks out repeat failures and clears on success', () => {
