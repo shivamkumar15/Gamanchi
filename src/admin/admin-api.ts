@@ -1,0 +1,216 @@
+import type {
+  AdminCampaign,
+  AdminCustomer,
+  AdminDiscount,
+  AdminOrder,
+  AdminProduct,
+  AdminStoreState,
+  OrderStatus,
+  StoreSettings,
+  SupportTicket,
+} from '../lib/admin-types';
+import type { EditableContent, ImageKey } from '../lib/editable-content';
+
+async function readJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, { credentials: 'same-origin', ...init });
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`;
+    try {
+      const payload = (await res.json()) as { error?: string };
+      if (payload?.error) message = payload.error;
+    } catch {
+      // ignore non-json errors
+    }
+    const err = new Error(message) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
+  }
+  return (await res.json()) as T;
+}
+
+export function formatINR(amount: number): string {
+  return `₹${Math.round(amount).toLocaleString('en-IN')}`;
+}
+
+export function formatCompactINR(amount: number): string {
+  if (amount === 0) return '0';
+  if (amount >= 100_000) {
+    const lakhs = amount / 100_000;
+    return `${Number.isInteger(lakhs) ? lakhs : lakhs.toFixed(1)}L`;
+  }
+  if (amount >= 1_000) {
+    return `${Math.round(amount / 1_000)}k`;
+  }
+  return String(amount);
+}
+
+export function downloadCsv(filename: string, headers: string[], rows: Array<Array<string | number>>): void {
+  const escape = (val: string | number) => {
+    const str = String(val ?? '');
+    return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  };
+  const csv = [headers.map(escape).join(','), ...rows.map((r) => r.map(escape).join(','))].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export const adminApi = {
+  checkSession: () => readJson<{ ok: boolean; username: string }>('/api/session'),
+  login: (username: string, password: string) =>
+    readJson<{ ok: boolean }>('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    }),
+  logout: () => readJson<{ ok: boolean }>('/api/logout', { method: 'POST' }),
+
+  getContent: () => readJson<EditableContent>('/api/content'),
+  saveContent: (content: EditableContent) =>
+    readJson<EditableContent>('/api/content', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(content),
+    }),
+  uploadSiteMedia: (key: ImageKey, dataUrl: string) =>
+    readJson<{ url: string }>('/api/media', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key, dataUrl }),
+    }),
+  uploadProductMedia: (name: string, dataUrl: string) =>
+    readJson<{ url: string }>('/api/admin/media', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, dataUrl }),
+    }),
+
+  getState: () => readJson<AdminStoreState>('/api/admin/state'),
+
+  createProduct: (payload: Partial<AdminProduct>) =>
+    readJson<{ state: AdminStoreState; product: AdminProduct }>('/api/admin/products', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  updateProduct: (id: string, payload: Partial<AdminProduct>) =>
+    readJson<{ state: AdminStoreState; product: AdminProduct }>(`/api/admin/products/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  deleteProduct: (id: string) =>
+    readJson<{ state: AdminStoreState }>(`/api/admin/products/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  createOrder: (payload: {
+    customerId?: string;
+    customerName?: string;
+    customerEmail?: string;
+    shippingCity?: string;
+    shippingAddress?: string;
+    items: Array<{ productId: string; qty: number }>;
+    discountCode?: string | null;
+    paymentMethod: AdminOrder['paymentMethod'];
+    notes?: string;
+  }) =>
+    readJson<{ state: AdminStoreState; order: AdminOrder }>('/api/admin/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  updateOrder: (id: string, payload: { status?: OrderStatus; notes?: string }) =>
+    readJson<{ state: AdminStoreState; order: AdminOrder }>(`/api/admin/orders/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  createCustomer: (payload: Partial<AdminCustomer>) =>
+    readJson<{ state: AdminStoreState; customer: AdminCustomer }>('/api/admin/customers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  updateCustomer: (id: string, payload: Partial<AdminCustomer>) =>
+    readJson<{ state: AdminStoreState; customer: AdminCustomer }>(`/api/admin/customers/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  deleteCustomer: (id: string) =>
+    readJson<{ state: AdminStoreState }>(`/api/admin/customers/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  createDiscount: (payload: Partial<AdminDiscount>) =>
+    readJson<{ state: AdminStoreState; discount: AdminDiscount }>('/api/admin/discounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  updateDiscount: (id: string, payload: Partial<AdminDiscount>) =>
+    readJson<{ state: AdminStoreState; discount: AdminDiscount }>(`/api/admin/discounts/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  deleteDiscount: (id: string) =>
+    readJson<{ state: AdminStoreState }>(`/api/admin/discounts/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  createCampaign: (payload: Partial<AdminCampaign>) =>
+    readJson<{ state: AdminStoreState; campaign: AdminCampaign }>('/api/admin/campaigns', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  updateCampaign: (id: string, payload: Partial<AdminCampaign>) =>
+    readJson<{ state: AdminStoreState; campaign: AdminCampaign }>(`/api/admin/campaigns/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  deleteCampaign: (id: string) =>
+    readJson<{ state: AdminStoreState }>(`/api/admin/campaigns/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  createTicket: (payload: Partial<SupportTicket>) =>
+    readJson<{ state: AdminStoreState; ticket: SupportTicket }>('/api/admin/tickets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  updateTicket: (id: string, payload: Partial<SupportTicket>) =>
+    readJson<{ state: AdminStoreState; ticket: SupportTicket }>(`/api/admin/tickets/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  markNotificationsRead: (id?: string) =>
+    readJson<{ state: AdminStoreState }>('/api/admin/notifications/read', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(id ? { id } : {}),
+    }),
+
+  updateSettings: (payload: Partial<StoreSettings>) =>
+    readJson<{ state: AdminStoreState; settings: StoreSettings }>('/api/admin/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  resetDemoData: () =>
+    readJson<{ state: AdminStoreState }>('/api/admin/reset', {
+      method: 'POST',
+    }),
+};

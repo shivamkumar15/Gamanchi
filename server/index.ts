@@ -24,6 +24,21 @@ import {
   saveContent,
   saveMedia,
 } from './content';
+import {
+  createDefaultAdminStore,
+  createOrder,
+  loadAdminStore,
+  parseAdminMediaUpload,
+  saveAdminMedia,
+  saveAdminStore,
+  updateOrderStatus,
+  updateSettings,
+  upsertCampaign,
+  upsertCustomer,
+  upsertDiscount,
+  upsertProduct,
+  upsertTicket,
+} from './admin-store';
 
 const isProd = process.env.NODE_ENV === 'production';
 const adminUser = process.env.ADMIN_USER ?? 'admin';
@@ -122,7 +137,7 @@ app.put('/api/content', requireAuth, (req, res) => {
 
 app.get('/api/media/:file', (req, res) => {
   const file = req.params.file;
-  if (!/^[a-z_]+\.(?:jpg|png|webp|gif|avif)$/.test(file)) {
+  if (!/^[a-z0-9_]+\.(?:jpg|png|webp|gif|avif)$/.test(file)) {
     res.status(400).end();
     return;
   }
@@ -145,6 +160,234 @@ app.post('/api/media', requireAuth, (req, res) => {
   const name = mediaName(upload.key, upload.ext);
   saveMedia(name, upload.bytes);
   res.json({ url: `/api/media/${name}` });
+});
+
+app.post('/api/admin/media', requireAuth, (req, res) => {
+  if (!isSameOrigin(req)) {
+    res.status(403).json({ error: 'Cross-origin request rejected.' });
+    return;
+  }
+  const upload = parseAdminMediaUpload(req.body);
+  if (!upload) {
+    res.status(400).json({ error: 'Invalid image. Use a JPG, PNG, WebP, GIF or AVIF under 5 MB.' });
+    return;
+  }
+  saveAdminMedia(upload.filename, upload.bytes);
+  res.json({ url: `/api/media/${upload.filename}` });
+});
+
+function requireSameOrigin(req: Request, res: Response): boolean {
+  if (!isSameOrigin(req)) {
+    res.status(403).json({ error: 'Cross-origin request rejected.' });
+    return false;
+  }
+  return true;
+}
+
+app.get('/api/admin/state', requireAuth, (_req, res) => {
+  res.json(loadAdminStore());
+});
+
+app.post('/api/admin/products', requireAuth, (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  const state = loadAdminStore();
+  const product = upsertProduct(state, req.body);
+  if (!product) {
+    res.status(400).json({ error: 'Invalid product details.' });
+    return;
+  }
+  saveAdminStore(state);
+  res.json({ state, product });
+});
+
+app.put('/api/admin/products/:id', requireAuth, (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  const state = loadAdminStore();
+  const product = upsertProduct(state, req.body, req.params.id);
+  if (!product) {
+    res.status(400).json({ error: 'Invalid product details.' });
+    return;
+  }
+  saveAdminStore(state);
+  res.json({ state, product });
+});
+
+app.delete('/api/admin/products/:id', requireAuth, (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  const state = loadAdminStore();
+  state.products = state.products.filter((p) => p.id !== req.params.id);
+  saveAdminStore(state);
+  res.json({ state });
+});
+
+app.post('/api/admin/orders', requireAuth, (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  const state = loadAdminStore();
+  const order = createOrder(state, req.body);
+  if (!order) {
+    res.status(400).json({ error: 'Invalid order details.' });
+    return;
+  }
+  saveAdminStore(state);
+  res.json({ state, order });
+});
+
+app.patch('/api/admin/orders/:id', requireAuth, (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  const state = loadAdminStore();
+  const order = updateOrderStatus(state, req.params.id, req.body);
+  if (!order) {
+    res.status(404).json({ error: 'Order not found.' });
+    return;
+  }
+  saveAdminStore(state);
+  res.json({ state, order });
+});
+
+app.post('/api/admin/customers', requireAuth, (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  const state = loadAdminStore();
+  const customer = upsertCustomer(state, req.body);
+  if (!customer) {
+    res.status(400).json({ error: 'Valid name and email are required.' });
+    return;
+  }
+  saveAdminStore(state);
+  res.json({ state, customer });
+});
+
+app.put('/api/admin/customers/:id', requireAuth, (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  const state = loadAdminStore();
+  const customer = upsertCustomer(state, req.body, req.params.id);
+  if (!customer) {
+    res.status(400).json({ error: 'Valid name and email are required.' });
+    return;
+  }
+  saveAdminStore(state);
+  res.json({ state, customer });
+});
+
+app.delete('/api/admin/customers/:id', requireAuth, (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  const state = loadAdminStore();
+  state.customers = state.customers.filter((c) => c.id !== req.params.id);
+  saveAdminStore(state);
+  res.json({ state });
+});
+
+app.post('/api/admin/discounts', requireAuth, (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  const state = loadAdminStore();
+  const discount = upsertDiscount(state, req.body);
+  if (!discount) {
+    res.status(400).json({ error: 'Invalid discount code or value.' });
+    return;
+  }
+  saveAdminStore(state);
+  res.json({ state, discount });
+});
+
+app.put('/api/admin/discounts/:id', requireAuth, (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  const state = loadAdminStore();
+  const discount = upsertDiscount(state, req.body, req.params.id);
+  if (!discount) {
+    res.status(400).json({ error: 'Invalid discount code or value.' });
+    return;
+  }
+  saveAdminStore(state);
+  res.json({ state, discount });
+});
+
+app.delete('/api/admin/discounts/:id', requireAuth, (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  const state = loadAdminStore();
+  state.discounts = state.discounts.filter((d) => d.id !== req.params.id);
+  saveAdminStore(state);
+  res.json({ state });
+});
+
+app.post('/api/admin/campaigns', requireAuth, (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  const state = loadAdminStore();
+  const campaign = upsertCampaign(state, req.body);
+  if (!campaign) {
+    res.status(400).json({ error: 'Campaign title is required.' });
+    return;
+  }
+  saveAdminStore(state);
+  res.json({ state, campaign });
+});
+
+app.put('/api/admin/campaigns/:id', requireAuth, (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  const state = loadAdminStore();
+  const campaign = upsertCampaign(state, req.body, req.params.id);
+  if (!campaign) {
+    res.status(400).json({ error: 'Campaign title is required.' });
+    return;
+  }
+  saveAdminStore(state);
+  res.json({ state, campaign });
+});
+
+app.delete('/api/admin/campaigns/:id', requireAuth, (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  const state = loadAdminStore();
+  state.campaigns = state.campaigns.filter((c) => c.id !== req.params.id);
+  saveAdminStore(state);
+  res.json({ state });
+});
+
+app.post('/api/admin/tickets', requireAuth, (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  const state = loadAdminStore();
+  const ticket = upsertTicket(state, req.body);
+  if (!ticket) {
+    res.status(400).json({ error: 'Customer, subject, and message are required.' });
+    return;
+  }
+  saveAdminStore(state);
+  res.json({ state, ticket });
+});
+
+app.patch('/api/admin/tickets/:id', requireAuth, (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  const state = loadAdminStore();
+  const ticket = upsertTicket(state, req.body, req.params.id);
+  if (!ticket) {
+    res.status(404).json({ error: 'Ticket not found.' });
+    return;
+  }
+  saveAdminStore(state);
+  res.json({ state, ticket });
+});
+
+app.patch('/api/admin/notifications/read', requireAuth, (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  const state = loadAdminStore();
+  const targetId = typeof req.body?.id === 'string' ? req.body.id : null;
+  state.notifications = state.notifications.map((n) =>
+    targetId === null || n.id === targetId ? { ...n, read: true } : n,
+  );
+  saveAdminStore(state);
+  res.json({ state });
+});
+
+app.put('/api/admin/settings', requireAuth, (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  const state = loadAdminStore();
+  const settings = updateSettings(state, req.body);
+  saveAdminStore(state);
+  res.json({ state, settings });
+});
+
+app.post('/api/admin/reset', requireAuth, (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  const state = createDefaultAdminStore();
+  saveAdminStore(state);
+  res.json({ state });
 });
 
 const CATALOG_URL = 'https://gamanchis.com/collections/all/products.json?limit=250';
