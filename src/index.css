@@ -257,31 +257,17 @@ body {
   flex-shrink: 0;
 }
 
-.atelier-brand-icon {
-  width: 30px;
-  height: 30px;
-  opacity: 0.92;
+.atelier-brand-logo {
+  display: block;
+  height: 52px;
+  width: auto;
 }
 
-.atelier-brand-text {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.02;
-}
-
-.atelier-brand-top {
-  font-family: var(--serif);
-  font-size: 13px;
-  font-weight: 400;
-  letter-spacing: 0.04em;
-  opacity: 0.86;
-}
-
-.atelier-brand-bottom {
-  font-family: var(--serif);
-  font-size: 18px;
-  font-weight: 500;
-  letter-spacing: 0.01em;
+/* Dark surfaces need the monochrome logo knocked out to cream. */
+.atelier-nav--hero .atelier-brand-logo,
+.atelier-footer .atelier-brand-logo {
+  filter: brightness(0) invert(1);
+  opacity: 0.94;
 }
 
 .atelier-nav-links {
@@ -394,6 +380,9 @@ body {
   }
   .nav-mobile-toggle {
     display: inline-flex;
+  }
+  .atelier-brand-logo {
+    height: 42px;
   }
 }
 

@@ -1,7 +1,6 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { ArrowRight, ChevronDown, Menu, Search, X } from 'lucide-react';
 import { CartButton, useCart } from './Cart';
-import { NavSprigLogo } from './components/BotanicalArt';
 import { SearchOverlay } from './components/SearchOverlay';
 import { SoapQuizModal } from './components/SoapQuizModal';
 import { type IngredientId, type LabelId } from './lib/emberleaf-data';
@@ -38,6 +37,7 @@ export function PageNav({
   onOpenQuiz?: () => void;
 }) {
   const route = currentRoute();
+  const content = useContent();
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -81,11 +81,11 @@ export function PageNav({
       <header className={navClass}>
         <div className="atelier-nav-inner">
           <a href="#/" className="atelier-brand" aria-label="Gamanchi's Home">
-            <NavSprigLogo className="atelier-brand-icon" />
-            <span className="atelier-brand-text">
-              <span className="atelier-brand-top">Gamanchies</span>
-              
-            </span>
+            <img
+              className="atelier-brand-logo"
+              src={content.images.logo}
+              alt="Gamanchi's"
+            />
           </a>
 
           <nav className="atelier-nav-links" aria-label="Primary">
@@ -176,11 +176,11 @@ export function SiteFooter() {
       <div className="atelier-footer-inner">
         <div className="atelier-footer-brand">
           <a href="#/" className="atelier-brand" aria-label="Gamanchi's Home">
-            <NavSprigLogo className="atelier-brand-icon" />
-            <span className="atelier-brand-text">
-              <span className="atelier-brand-top">Gamanchi&rsquo;s</span>
-              <span className="atelier-brand-bottom">Soap Atelier</span>
-            </span>
+            <img
+              className="atelier-brand-logo"
+              src={content.images.logo}
+              alt="Gamanchi's"
+            />
           </a>
           <p className="atelier-footer-tag">{content.brand.tagline}</p>
           <p className="atelier-footer-story">{content.brand.story}</p>
