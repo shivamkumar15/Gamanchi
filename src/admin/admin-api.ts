@@ -11,8 +11,15 @@ import type {
 } from '../lib/admin-types';
 import type { EditableContent, ImageKey } from '../lib/editable-content';
 
+// GitHub Pages is static; when the admin API is hosted elsewhere, VITE_API_BASE points at it.
+const API_BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '');
+const TOKEN_KEY = 'gamanchi_admin_token';
+
 async function readJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, { credentials: 'same-origin', ...init });
+  const headers = new Headers(init?.headers);
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const res = await fetch(`${API_BASE}${url}`, { credentials: 'same-origin', ...init, headers });
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
     try {
@@ -61,13 +68,22 @@ export function downloadCsv(filename: string, headers: string[], rows: Array<Arr
 
 export const adminApi = {
   checkSession: () => readJson<{ ok: boolean; username: string }>('/api/session'),
-  login: (username: string, password: string) =>
-    readJson<{ ok: boolean }>('/api/login', {
+  login: async (username: string, password: string) => {
+    const result = await readJson<{ ok: boolean; token?: string }>('/api/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, password }),
-    }),
-  logout: () => readJson<{ ok: boolean }>('/api/logout', { method: 'POST' }),
+    });
+    if (result.token) localStorage.setItem(TOKEN_KEY, result.token);
+    return { ok: result.ok };
+  },
+  logout: async () => {
+    try {
+      return await readJson<{ ok: boolean }>('/api/logout', { method: 'POST' });
+    } finally {
+      localStorage.removeItem(TOKEN_KEY);
+    }
+  },
 
   getContent: () => readJson<EditableContent>('/api/content'),
   saveContent: (content: EditableContent) =>

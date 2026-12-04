@@ -8,9 +8,7 @@ dotenv.config();
 import {
   hashPassword,
   LoginLimiter,
-  readCookie,
   sameOrigin,
-  SESSION_COOKIE,
   signSession,
   verifyPassword,
   verifySession,
@@ -41,6 +39,11 @@ import {
 } from './admin-store';
 
 const isProd = process.env.NODE_ENV === 'production';
+// Comma-separated origins allowed to call this API cross-site (e.g. the GitHub Pages storefront).
+const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 const adminUser = process.env.ADMIN_USER ?? 'admin';
 let passwordHash = process.env.ADMIN_PASSWORD_HASH;
 if (!passwordHash && process.env.ADMIN_PASSWORD) {
@@ -61,29 +64,36 @@ const limiter = new LoginLimiter();
 
 const app = express();
 app.disable('x-powered-by');
+app.use((req, res, next) => {
+  const origin = req.get('origin');
+  if (origin && allowedOrigins.includes(origin)) {
+    res.set('Access-Control-Allow-Origin', origin);
+    res.set('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+    res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.set('Vary', 'Origin');
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+  }
+  next();
+});
 app.use(express.json({ limit: '12mb' }));
 
 function isSameOrigin(req: Request): boolean {
-  return sameOrigin(req.get('origin'), req.get('host'), req.get('x-forwarded-host'));
+  const origin = req.get('origin');
+  if (origin && allowedOrigins.includes(origin)) return true;
+  return sameOrigin(origin, req.get('host'), req.get('x-forwarded-host'));
 }
 
 function requireAuth(req: Request, res: Response, next: NextFunction): void {
-  const token = readCookie(req.headers.cookie, SESSION_COOKIE);
+  const auth = req.get('authorization');
+  const token = auth?.startsWith('Bearer ') ? auth.slice(7) : null;
   if (!token || !verifySession(token, adminUser, secret)) {
     res.status(401).json({ error: 'Unauthorized' });
     return;
   }
   next();
-}
-
-function cookieOptions(req: Request) {
-  return {
-    httpOnly: true,
-    sameSite: 'strict' as const,
-    secure: req.secure || req.get('x-forwarded-proto') === 'https',
-    path: '/',
-    maxAge: 8 * 60 * 60 * 1000,
-  };
 }
 
 app.post('/api/login', (req, res) => {
@@ -104,12 +114,11 @@ app.post('/api/login', (req, res) => {
     return;
   }
   limiter.clear(ip);
-  res.cookie(SESSION_COOKIE, signSession(adminUser, secret), cookieOptions(req));
-  res.json({ ok: true });
+  // Bearer token instead of a cookie: the storefront calls this API from another origin.
+  res.json({ ok: true, token: signSession(adminUser, secret) });
 });
 
 app.post('/api/logout', (_req, res) => {
-  res.clearCookie(SESSION_COOKIE, { path: '/' });
   res.json({ ok: true });
 });
 
