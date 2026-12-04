@@ -243,20 +243,6 @@ export function BotanicalWelcomeSprig() {
   );
 }
 
-export function SidebarBotanicalMark() {
-  return (
-    <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-      <path d="M18 31V7" stroke="#dce4cf" strokeWidth="1.15" strokeLinecap="round" />
-      <path d="M18 14C13 13 10 9 11 5C15 6 18 10 18 14Z" stroke="#dce4cf" strokeWidth="1.05" />
-      <path d="M18 14C23 13 26 9 25 5C21 6 18 10 18 14Z" stroke="#dce4cf" strokeWidth="1.05" />
-      <path d="M18 21C11 20 7 15 8 10C13 11 17 16 18 21Z" stroke="#dce4cf" strokeWidth="1.05" />
-      <path d="M18 21C25 20 29 15 28 10C23 11 19 16 18 21Z" stroke="#dce4cf" strokeWidth="1.05" />
-      <path d="M18 27C12 26 9 22 10 18C14 19 17 23 18 27Z" stroke="#dce4cf" strokeWidth="1.05" />
-      <path d="M18 27C24 26 27 22 26 18C22 19 19 23 18 27Z" stroke="#dce4cf" strokeWidth="1.05" />
-    </svg>
-  );
-}
-
 export function StorePerformanceBars() {
   return (
     <svg width="34" height="28" viewBox="0 0 34 28" fill="none" aria-hidden="true">

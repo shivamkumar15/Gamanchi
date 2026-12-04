@@ -38,11 +38,11 @@ import type {
   TimeframeKey,
 } from './lib/admin-types';
 import type { EditableContent, ImageKey } from './lib/editable-content';
+import { DEFAULT_CONTENT } from './lib/editable-content';
 import {
   BotanicalWelcomeSprig,
   KpiSparkline,
   SalesOverviewChart,
-  SidebarBotanicalMark,
   StorePerformanceBars,
 } from './admin/AdminCharts';
 import {
@@ -380,14 +380,16 @@ export function AdminPage() {
               alt=""
               className="absolute inset-0 h-full w-full object-cover opacity-25"
             />
-            <div className="relative z-10 flex items-center gap-3">
-              <SidebarBotanicalMark />
-              <div>
-                <p className="text-xl leading-tight" style={{ fontFamily: 'var(--serif)' }}>
-                  The Soap Atelier
-                </p>
-                <p className="text-[11px] uppercase tracking-[0.18em] text-[#b9c4ab]">Gamanchi&rsquo;s Admin</p>
-              </div>
+            <div className="relative z-10">
+              <img
+                src={DEFAULT_CONTENT.images.logo}
+                alt="Gamanchi's"
+                className="h-14 w-auto"
+                style={{ filter: 'brightness(0) invert(1)' }}
+              />
+              <p className="text-[11px] uppercase tracking-[0.18em] text-[#b9c4ab] mt-2">
+                Atelier Admin
+              </p>
             </div>
             <div className="relative z-10 my-8">
               <h1 className="text-3xl leading-snug" style={{ fontFamily: 'var(--serif)' }}>
@@ -485,17 +487,17 @@ export function AdminPage() {
           <button
             type="button"
             onClick={() => navigateTo('dashboard')}
-            className="flex items-center gap-2.5 text-left cursor-pointer"
+            className="flex flex-col items-start gap-1.5 text-left cursor-pointer"
           >
-            <SidebarBotanicalMark />
-            <div>
-              <p className="text-[19px] leading-none text-[#f4efe6]" style={{ fontFamily: 'var(--serif)' }}>
-                {store.settings.atelierSubtitle || 'The Soap Atelier'}
-              </p>
-              <p className="text-[10px] tracking-[0.14em] uppercase text-[#a3af95] mt-1">
-                {store.settings.atelierName}
-              </p>
-            </div>
+            <img
+              src={content.images.logo}
+              alt={store.settings.atelierName || "Gamanchi's"}
+              className="h-10 w-auto"
+              style={{ filter: 'brightness(0) invert(1)' }}
+            />
+            <p className="text-[10px] tracking-[0.14em] uppercase text-[#a3af95]">
+              {store.settings.atelierSubtitle || 'The Soap Atelier'}
+            </p>
           </button>
           <button
             type="button"
@@ -996,7 +998,11 @@ export function AdminPage() {
               {/* Row 1: Welcome Hero + Nature's Care Banner */}
               <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
                 <div className="md:col-span-5 flex items-center gap-3 py-1">
-                  <BotanicalWelcomeSprig />
+                  <img
+                    src={content.images.logo}
+                    alt="Gamanchi's"
+                    className="h-14 w-auto shrink-0"
+                  />
                   <div>
                     <h1
                       className="text-[24px] lg:text-[30px] font-normal leading-tight text-[#252c1f]"
