@@ -24,7 +24,6 @@ export interface EditableContent {
     story: string;
     email: string;
     supportEmail: string;
-    phone: string;
     instagramUrl: string;
     youtubeUrl: string;
   };
@@ -43,7 +42,6 @@ export const DEFAULT_CONTENT: EditableContent = {
     story: BRAND_INFO.story,
     email: BRAND_INFO.email,
     supportEmail: BRAND_INFO.supportEmail,
-    phone: BRAND_INFO.phone,
     instagramUrl: BRAND_INFO.instagramUrl,
     youtubeUrl: BRAND_INFO.youtubeUrl,
   },
