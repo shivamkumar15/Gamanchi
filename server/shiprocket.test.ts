@@ -79,3 +79,26 @@ test('createShipment surfaces detailed Shiprocket error messages', async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test('createShipment surfaces 200 OK Shiprocket validation errors with valid pickup locations', async () => {
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    if (String(url).endsWith('/auth/login')) {
+      return new Response(JSON.stringify({ token: 'jwt-token' }), { status: 200 });
+    }
+    return new Response(
+      JSON.stringify({
+        message: 'Wrong Pickup location entered.',
+        data: { shipping_address: [{ pickup_location: 'HomeWarehouse' }] },
+      }),
+      { status: 200 },
+    );
+  }) as typeof fetch;
+  try {
+    await assert.rejects(
+      createShipment(config, createDefaultAdminStore().orders[0], address),
+      /Valid pickup locations: HomeWarehouse/,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

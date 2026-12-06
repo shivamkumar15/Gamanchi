@@ -127,15 +127,47 @@ export async function createShipment(
     awb_code?: unknown;
     awb?: unknown;
     courier_name?: unknown;
+    message?: unknown;
+    errors?: unknown;
+    shipments?: Array<{ id?: unknown; awb?: unknown; courier?: unknown }>;
+    payload?: { shipment_id?: unknown; awb_code?: unknown; courier_name?: unknown };
+    data?: { shipping_address?: Array<{ pickup_location?: unknown }> };
   };
-  if (data.shipment_id === undefined || data.shipment_id === null) {
-    throw new Error('Shiprocket did not return a shipment ID.');
+  const shipmentId =
+    data.shipment_id ?? data.shipments?.[0]?.id ?? data.payload?.shipment_id;
+  if (shipmentId === undefined || shipmentId === null || shipmentId === '') {
+    const locations = Array.isArray(data.data?.shipping_address)
+      ? data.data.shipping_address
+          .map((addr) => (typeof addr?.pickup_location === 'string' ? addr.pickup_location : ''))
+          .filter(Boolean)
+      : [];
+    const hint = locations.length > 0 ? ` Valid pickup locations: ${locations.join(', ')}` : '';
+    const detail =
+      typeof data.message === 'string' && data.message
+        ? `${data.message}${hint}`
+        : data.errors
+          ? JSON.stringify(data.errors)
+          : `Shiprocket did not return a shipment ID (${JSON.stringify(data).slice(0, 220)}).`;
+    throw new Error(detail);
   }
-  const rawAwb = typeof data.awb_code === 'string' ? data.awb_code : typeof data.awb === 'string' ? data.awb : '';
+  const rawAwb =
+    typeof data.awb_code === 'string'
+      ? data.awb_code
+      : typeof data.awb === 'string'
+        ? data.awb
+        : typeof data.payload?.awb_code === 'string'
+          ? data.payload.awb_code
+          : '';
+  const courier =
+    typeof data.courier_name === 'string'
+      ? data.courier_name
+      : typeof data.payload?.courier_name === 'string'
+        ? data.payload.courier_name
+        : '';
   return {
-    shipmentId: String(data.shipment_id),
+    shipmentId: String(shipmentId),
     awb: rawAwb,
-    courier: typeof data.courier_name === 'string' ? data.courier_name : '',
+    courier,
     trackingUrl: rawAwb ? `https://shiprocket.co/tracking/${encodeURIComponent(rawAwb)}` : '',
     createdAt: new Date().toISOString(),
   };
