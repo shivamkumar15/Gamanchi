@@ -5,11 +5,9 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
-  // GitHub Pages serves project repos from a subpath; local dev stays at "/".
-  const repo = process.env.GITHUB_REPOSITORY?.split('/')[1];
-  const base = repo && !repo.endsWith('.github.io') ? `/${repo}/` : '/';
   return {
-    base,
+    // Cloudflare Pages serves the custom domain from the root.
+    base: '/',
     plugins: [
       react(),
       tailwindcss(),

@@ -7,12 +7,7 @@ import { type IngredientId, type LabelId } from './lib/emberleaf-data';
 import { DEFAULT_CONTENT } from './lib/editable-content';
 import { EDITORIAL_IMAGES } from './lib/editorial-data';
 import { useContent } from './lib/content';
-import {
-  checkoutUrl,
-  fetchCatalog,
-  formatPrice,
-  type ShopProduct,
-} from './lib/shopify';
+import { fetchCatalog, formatPrice, type ShopProduct } from './lib/shopify';
 
 const INGREDIENTS: ReadonlyArray<{ id: IngredientId; label: LabelId; note: string }> = [
   { id: 'i_haldi', label: 't_haldi', note: 'Golden radiance & gentle skin renewal' },
@@ -221,7 +216,7 @@ export function SiteFooter() {
   );
 }
 
-function PageShell({ children }: { children: ReactNode }) {
+export function PageShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
@@ -355,9 +350,10 @@ function TwoSoapShopCard({ soap }: { soap: GroupedSoap }) {
           type="button"
           className="pill-btn outline-dark"
           disabled={!activeVariant.available}
-          onClick={() =>
-            window.location.assign(checkoutUrl([{ variantId: activeVariant.variantId, qty: 1 }]))
-          }
+          onClick={() => {
+            add(item, 1, { openDrawer: false });
+            window.location.hash = '#/checkout';
+          }}
         >
           BUY NOW
         </button>

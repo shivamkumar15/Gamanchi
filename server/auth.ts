@@ -1,40 +1,92 @@
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+// Web Crypto only: the same code runs in Node (local Express) and in Workers (Cloudflare).
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+// 60k keeps PBKDF2 inside the Workers free-plan per-request CPU budget.
+const ITERATIONS = 60_000;
 
-const KEY_LEN = 64;
 export const SESSION_COOKIE = 'gamanchi_admin';
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 
-export function hashPassword(password: string): string {
-  const salt = randomBytes(16).toString('hex');
-  return `scrypt$${salt}$${scryptSync(password, salt, KEY_LEN).toString('hex')}`;
+const toBase64Url = (bytes: Uint8Array): string =>
+  btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+// TS 7 distinguishes ArrayBuffer-backed views; crypto.subtle needs the narrow type.
+const buffer = (value: Uint8Array): ArrayBuffer => new Uint8Array(value).buffer as ArrayBuffer;
+
+const fromBase64Url = (value: string): Uint8Array => {
+  const padded = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (value.length % 4)) % 4);
+  return Uint8Array.from(atob(padded), (char) => char.charCodeAt(0));
+};
+
+const toHex = (bytes: Uint8Array): string =>
+  Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+
+const fromHex = (hex: string): Uint8Array | null => {
+  if (!/^[0-9a-f]+$/i.test(hex) || hex.length % 2 !== 0) return null;
+  return Uint8Array.from(hex.match(/../g)!, (pair) => parseInt(pair, 16));
+};
+
+const constantTimeEqual = (a: Uint8Array, b: Uint8Array): boolean => {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a[i] ^ b[i];
+  return diff === 0;
+};
+
+async function deriveKey(password: string, salt: Uint8Array): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey('raw', buffer(enc.encode(password)), 'PBKDF2', false, [
+    'deriveBits',
+  ]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: buffer(salt), iterations: ITERATIONS, hash: 'SHA-256' },
+    key,
+    256,
+  );
+  return new Uint8Array(bits);
 }
 
-export function verifyPassword(password: string, stored: string): boolean {
-  const [scheme, salt, hex] = stored.split('$');
-  if (scheme !== 'scrypt' || !salt || !hex) return false;
-  const expected = Buffer.from(hex, 'hex');
-  if (expected.length !== KEY_LEN) return false;
-  return timingSafeEqual(expected, scryptSync(password, salt, KEY_LEN));
+export async function hashPassword(password: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  return `pbkdf2$${toHex(salt)}$${toHex(await deriveKey(password, salt))}`;
 }
 
-export function signSession(username: string, secret: string): string {
-  const payload = Buffer.from(
-    JSON.stringify({ u: username, exp: Date.now() + SESSION_TTL_MS }),
-  ).toString('base64url');
-  return `${payload}.${createHmac('sha256', secret).update(payload).digest('base64url')}`;
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const [scheme, saltHex, hashHex] = stored.split('$');
+  if (scheme !== 'pbkdf2' || !saltHex || !hashHex) return false;
+  const salt = fromHex(saltHex);
+  const expected = fromHex(hashHex);
+  if (!salt || !expected || expected.length !== 32) return false;
+  return constantTimeEqual(expected, await deriveKey(password, salt));
 }
 
-export function verifySession(token: string, username: string, secret: string): boolean {
+async function hmacKey(secret: string, usage: 'sign' | 'verify'): Promise<CryptoKey> {
+  return crypto.subtle.importKey('raw', buffer(enc.encode(secret)), { name: 'HMAC', hash: 'SHA-256' }, false, [
+    usage,
+  ]);
+}
+
+export async function signSession(username: string, secret: string): Promise<string> {
+  const payload = toBase64Url(enc.encode(JSON.stringify({ u: username, exp: Date.now() + SESSION_TTL_MS })));
+  const signature = await crypto.subtle.sign(
+    'HMAC',
+    await hmacKey(secret, 'sign'),
+    buffer(enc.encode(payload)),
+  );
+  return `${payload}.${toBase64Url(new Uint8Array(signature))}`;
+}
+
+export async function verifySession(token: string, username: string, secret: string): Promise<boolean> {
   const [payload, signature] = token.split('.');
   if (!payload || !signature) return false;
-  const expected = createHmac('sha256', secret).update(payload).digest();
-  const actual = Buffer.from(signature, 'base64url');
-  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return false;
+  const valid = await crypto.subtle.verify(
+    'HMAC',
+    await hmacKey(secret, 'verify'),
+    buffer(fromBase64Url(signature)),
+    buffer(enc.encode(payload)),
+  );
+  if (!valid) return false;
   try {
-    const data = JSON.parse(Buffer.from(payload, 'base64url').toString()) as {
-      u?: unknown;
-      exp?: unknown;
-    };
+    const data = JSON.parse(dec.decode(fromBase64Url(payload))) as { u?: unknown; exp?: unknown };
     return data.u === username && typeof data.exp === 'number' && data.exp > Date.now();
   } catch {
     return false;

@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import type {
   AdminCampaign,
   AdminCustomer,
@@ -11,10 +9,6 @@ import type {
   StoreSettings,
   SupportTicket,
 } from '../src/lib/admin-types';
-
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-const STORE_FILE = path.join(DATA_DIR, 'admin-store.json');
-export const ADMIN_MEDIA_DIR = path.join(DATA_DIR, 'media');
 
 const MIME_EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -581,39 +575,28 @@ export function createDefaultAdminStore(): AdminStoreState {
   };
 }
 
-export function loadAdminStore(): AdminStoreState {
-  try {
-    const raw = fs.readFileSync(STORE_FILE, 'utf8');
-    const parsed = JSON.parse(raw) as Partial<AdminStoreState>;
-    const defaults = createDefaultAdminStore();
-    if (!parsed || typeof parsed !== 'object') return defaults;
-    return {
-      products: Array.isArray(parsed.products) ? parsed.products : defaults.products,
-      orders: Array.isArray(parsed.orders) ? parsed.orders : defaults.orders,
-      customers: Array.isArray(parsed.customers) ? parsed.customers : defaults.customers,
-      discounts: Array.isArray(parsed.discounts) ? parsed.discounts : defaults.discounts,
-      campaigns: Array.isArray(parsed.campaigns) ? parsed.campaigns : defaults.campaigns,
-      notifications: Array.isArray(parsed.notifications) ? parsed.notifications : defaults.notifications,
-      tickets: Array.isArray(parsed.tickets) ? parsed.tickets : defaults.tickets,
-      settings:
-        parsed.settings && typeof parsed.settings === 'object'
-          ? { ...defaults.settings, ...parsed.settings }
-          : defaults.settings,
-      salesSeries:
-        parsed.salesSeries && typeof parsed.salesSeries === 'object'
-          ? { ...defaults.salesSeries, ...parsed.salesSeries }
-          : defaults.salesSeries,
-    };
-  } catch {
-    return createDefaultAdminStore();
-  }
-}
-
-export function saveAdminStore(state: AdminStoreState): void {
-  fs.mkdirSync(path.dirname(STORE_FILE), { recursive: true });
-  const temp = `${STORE_FILE}.${process.pid}.tmp`;
-  fs.writeFileSync(temp, `${JSON.stringify(state, null, 2)}\n`);
-  fs.renameSync(temp, STORE_FILE);
+/** Shared by the Node server and the Cloudflare Worker, which read from different stores. */
+export function normalizeAdminStore(raw: unknown): AdminStoreState {
+  const parsed = raw as Partial<AdminStoreState> | null;
+  const defaults = createDefaultAdminStore();
+  if (!parsed || typeof parsed !== 'object') return defaults;
+  return {
+    products: Array.isArray(parsed.products) ? parsed.products : defaults.products,
+    orders: Array.isArray(parsed.orders) ? parsed.orders : defaults.orders,
+    customers: Array.isArray(parsed.customers) ? parsed.customers : defaults.customers,
+    discounts: Array.isArray(parsed.discounts) ? parsed.discounts : defaults.discounts,
+    campaigns: Array.isArray(parsed.campaigns) ? parsed.campaigns : defaults.campaigns,
+    notifications: Array.isArray(parsed.notifications) ? parsed.notifications : defaults.notifications,
+    tickets: Array.isArray(parsed.tickets) ? parsed.tickets : defaults.tickets,
+    settings:
+      parsed.settings && typeof parsed.settings === 'object'
+        ? { ...defaults.settings, ...parsed.settings }
+        : defaults.settings,
+    salesSeries:
+      parsed.salesSeries && typeof parsed.salesSeries === 'object'
+        ? { ...defaults.salesSeries, ...parsed.salesSeries }
+        : defaults.salesSeries,
+  };
 }
 
 const cleanStr = (v: unknown, max = 200): string | null => {
@@ -1018,12 +1001,4 @@ export function parseAdminMediaUpload(raw: unknown): { filename: string; bytes: 
       : 'product';
   const ext = MIME_EXT[match[1]];
   return { filename: `prod_${slug}_${Date.now().toString(36)}.${ext}`, bytes };
-}
-
-export function saveAdminMedia(filename: string, bytes: Buffer): void {
-  fs.mkdirSync(ADMIN_MEDIA_DIR, { recursive: true });
-  const target = path.join(ADMIN_MEDIA_DIR, filename);
-  const temp = `${target}.${process.pid}.tmp`;
-  fs.writeFileSync(temp, bytes);
-  fs.renameSync(temp, target);
 }

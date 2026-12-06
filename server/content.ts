@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import {
   DEFAULT_CONTENT,
   type EditableContent,
@@ -7,10 +5,7 @@ import {
   type ImageKey,
 } from '../src/lib/editable-content';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-const DATA_FILE = path.join(DATA_DIR, 'content.json');
-export const MEDIA_DIR = path.join(DATA_DIR, 'media');
-const MIME_EXT: Record<string, string> = {
+export const MIME_EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
   'image/webp': 'webp',
@@ -43,15 +38,7 @@ export function mediaName(key: ImageKey, ext: string): string {
   return `${key}.${ext}`;
 }
 
-export function saveMedia(name: string, bytes: Buffer): void {
-  fs.mkdirSync(MEDIA_DIR, { recursive: true });
-  const target = path.join(MEDIA_DIR, name);
-  const temp = `${target}.${process.pid}.tmp`;
-  fs.writeFileSync(temp, bytes);
-  fs.renameSync(temp, target);
-}
-
-/** Rejects anything the editor did not deliberately set, before it reaches disk. */
+/** Rejects anything the editor did not deliberately set, before it reaches storage. */
 export function parseContent(raw: unknown): EditableContent | null {
   if (!raw || typeof raw !== 'object') return null;
   const value = raw as Record<string, unknown>;
@@ -114,19 +101,4 @@ export function parseContent(raw: unknown): EditableContent | null {
     ingredientLabels: parsedLabels,
     images: parsedImages,
   };
-}
-
-export function loadContent(): EditableContent {
-  try {
-    return parseContent(JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))) ?? DEFAULT_CONTENT;
-  } catch {
-    return DEFAULT_CONTENT;
-  }
-}
-
-export function saveContent(content: EditableContent): void {
-  fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
-  const temp = `${DATA_FILE}.${process.pid}.tmp`;
-  fs.writeFileSync(temp, `${JSON.stringify(content, null, 2)}\n`);
-  fs.renameSync(temp, DATA_FILE);
 }

@@ -489,7 +489,14 @@ export function OrdersView({
                 <td className="px-4 py-3 text-[#4f493f]">
                   {o.items.map((i) => `${i.name} ×${i.qty}`).join(', ')}
                 </td>
-                <td className="px-4 py-3 text-[#5e574c]">{o.paymentMethod}</td>
+                <td className="px-4 py-3 text-[#5e574c]">
+                  <span>{o.paymentMethod}</span>
+                  {o.shipment?.awb ? (
+                    <p className="text-[10.5px] text-[#3c6831]">AWB: {o.shipment.awb}</p>
+                  ) : o.shipment ? (
+                    <p className="text-[10.5px] text-[#3c6831]">Shiprocket #{o.shipment.shipmentId}</p>
+                  ) : null}
+                </td>
                 <td className="px-4 py-3">
                   <OrderStatusPill status={o.status} />
                 </td>

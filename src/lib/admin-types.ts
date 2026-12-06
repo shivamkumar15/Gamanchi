@@ -44,12 +44,23 @@ export interface OrderLineItem {
   image: string;
 }
 
+export interface ShipmentInfo {
+  shipmentId: string;
+  awb: string;
+  courier: string;
+  trackingUrl: string;
+  createdAt: string;
+}
+
 export interface AdminOrder {
   id: string;
   customerId: string;
   customerName: string;
   customerEmail: string;
+  customerPhone?: string;
   shippingCity: string;
+  shippingState?: string;
+  shippingPostcode?: string;
   shippingAddress: string;
   items: OrderLineItem[];
   subtotal: number;
@@ -58,8 +69,11 @@ export interface AdminOrder {
   total: number;
   status: OrderStatus;
   paymentMethod: 'UPI' | 'Cashfree' | 'Card' | 'COD';
+  paymentReference?: string;
+  paymentId?: string;
   notes: string;
   createdAt: string;
+  shipment?: ShipmentInfo;
 }
 
 export interface AdminCustomer {

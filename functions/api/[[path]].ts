@@ -1,0 +1,511 @@
+import {
+  createDefaultAdminStore,
+  createOrder,
+  normalizeAdminStore,
+  parseAdminMediaUpload,
+  updateOrderStatus,
+  updateSettings,
+  upsertCampaign,
+  upsertCustomer,
+  upsertDiscount,
+  upsertProduct,
+  upsertTicket,
+} from '../../server/admin-store';
+import { LoginLimiter, sameOrigin, signSession, verifyPassword, verifySession } from '../../server/auth';
+import { mediaName, MIME_EXT, parseContent, parseUpload } from '../../server/content';
+import {
+  createCashfreeOrder,
+  fetchCashfreeOrder,
+  finalizePaidCheckout,
+  parseCheckoutInput,
+  quoteCheckout,
+  resolveCashfreeMode,
+  verifyCashfreeWebhookSignature,
+  type CashfreeConfig,
+  type PendingCheckout,
+} from '../../server/cashfree';
+import { createShipment, type ShipInput } from '../../server/shiprocket';
+import type { AdminStoreState } from '../../src/lib/admin-types';
+import { DEFAULT_CONTENT } from '../../src/lib/editable-content';
+
+// Kept structural so this file type-checks without installing Cloudflare's worker types.
+interface Database {
+  prepare(query: string): {
+    bind(...values: unknown[]): {
+      first<T>(): Promise<T | null>;
+      run(): Promise<unknown>;
+    };
+  };
+}
+interface MediaStore {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string): Promise<unknown>;
+}
+interface Env {
+  DB: Database;
+  MEDIA: MediaStore;
+  ADMIN_USER?: string;
+  ADMIN_PASSWORD_HASH?: string;
+  SESSION_SECRET?: string;
+  ALLOWED_ORIGINS?: string;
+  SHIPROCKET_EMAIL?: string;
+  SHIPROCKET_PASSWORD?: string;
+  SHIPROCKET_PICKUP_LOCATION?: string;
+  SHIPROCKET_CHANNEL?: string;
+  CASHFREE_APP_ID?: string;
+  CASHFREE_SECRET_KEY?: string;
+  CASHFREE_ENV?: string;
+}
+interface PageContext {
+  request: Request;
+  env: Env;
+}
+interface Context {
+  request: Request;
+  env: Env;
+  parts: string[];
+  cors: Record<string, string> | null;
+  ip: string;
+}
+type Mutation = {
+  next?: AdminStoreState;
+  error?: string;
+  status?: number;
+  extra?: Record<string, unknown>;
+};
+
+const limiter = new LoginLimiter();
+
+const json = (data: unknown, status = 200): Response =>
+  new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+
+const user = (env: Env) => env.ADMIN_USER ?? 'admin';
+
+function cashfreeConfig(env: Env): CashfreeConfig | null {
+  const appId = env.CASHFREE_APP_ID?.trim();
+  const secretKey = env.CASHFREE_SECRET_KEY?.trim();
+  if (!appId || !secretKey) return null;
+  return { appId, secretKey, mode: resolveCashfreeMode(env.CASHFREE_ENV) };
+}
+
+const allowedOrigins = (env: Env): string[] =>
+  (env.ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+function corsHeaders(request: Request, env: Env): Record<string, string> | null {
+  const origin = request.headers.get('origin');
+  if (!origin || !allowedOrigins(env).includes(origin)) return null;
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    Vary: 'Origin',
+  };
+}
+
+function sameSite(request: Request, env: Env): boolean {
+  const origin = request.headers.get('origin') ?? undefined;
+  if (origin && allowedOrigins(env).includes(origin)) return true;
+  return sameOrigin(origin, new URL(request.url).host, request.headers.get('x-forwarded-host') ?? undefined);
+}
+
+async function authorized(request: Request, env: Env): Promise<boolean> {
+  if (!env.SESSION_SECRET) return false;
+  const header = request.headers.get('authorization');
+  const token = header?.startsWith('Bearer ') ? header.slice(7) : null;
+  return Boolean(token && (await verifySession(token, user(env), env.SESSION_SECRET)));
+}
+
+async function getJson(env: Env, key: string): Promise<unknown> {
+  const row = await env.DB.prepare('SELECT value FROM store WHERE key = ?')
+    .bind(key)
+    .first<{ value: string }>();
+  if (!row?.value) return null;
+  try {
+    return JSON.parse(row.value);
+  } catch {
+    return null;
+  }
+}
+
+function putJson(env: Env, key: string, value: unknown): Promise<unknown> {
+  return env.DB.prepare(
+    'INSERT INTO store (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+  )
+    .bind(key, JSON.stringify(value))
+    .run();
+}
+
+const buffer = (bytes: Uint8Array): ArrayBuffer => new Uint8Array(bytes).buffer as ArrayBuffer;
+
+function toBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 8192) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  }
+  return btoa(binary);
+}
+
+function fromBase64(value: string): Uint8Array {
+  return Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
+}
+
+async function getMedia(env: Env, name: string): Promise<Response | null> {
+  const encoded = await env.MEDIA.get(name);
+  if (encoded === null) return null;
+  const ext = name.split('.').pop() ?? '';
+  const type = Object.entries(MIME_EXT).find(([, value]) => value === ext)?.[0] ?? 'application/octet-stream';
+  return new Response(buffer(fromBase64(encoded)), {
+    headers: { 'Content-Type': type, 'Cache-Control': 'public, max-age=3600' },
+  });
+}
+
+async function login(ctx: Context): Promise<Response> {
+  const { env, request, ip } = ctx;
+  if (!env.SESSION_SECRET || !env.ADMIN_PASSWORD_HASH) {
+    return json({ error: 'Admin is not configured on this deployment.' }, 503);
+  }
+  if (limiter.blocked(ip)) {
+    return json({ error: 'Too many attempts. Try again in 15 minutes.' }, 429);
+  }
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const username = body?.username;
+  const password = body?.password;
+  const valid =
+    typeof username === 'string' &&
+    typeof password === 'string' &&
+    username === user(env) &&
+    (await verifyPassword(password, env.ADMIN_PASSWORD_HASH));
+  if (!valid) {
+    limiter.fail(ip);
+    return json({ error: 'Invalid username or password.' }, 401);
+  }
+  limiter.clear(ip);
+  return json({ ok: true, token: await signSession(user(env), env.SESSION_SECRET) });
+}
+
+async function mutate(ctx: Context, apply: (state: AdminStoreState, body: unknown) => Mutation): Promise<Response> {
+  if (!(await authorized(ctx.request, ctx.env))) return json({ error: 'Unauthorized' }, 401);
+  if (!sameSite(ctx.request, ctx.env)) return json({ error: 'Cross-origin request rejected.' }, 403);
+  const state = normalizeAdminStore(await getJson(ctx.env, 'admin-store'));
+  const body = await ctx.request.json().catch(() => null);
+  const result = apply(state, body);
+  if (result.error) return json({ error: result.error }, result.status ?? 400);
+  const next = result.next ?? state;
+  await putJson(ctx.env, 'admin-store', next);
+  return json({ state: next, ...result.extra });
+}
+
+async function handleCheckout(ctx: Context): Promise<Response | null> {
+  const { request, env, parts } = ctx;
+  const [, second] = parts;
+  const method = request.method;
+
+  if (second === 'config' && method === 'GET') {
+    const cfg = cashfreeConfig(env);
+    return json({ enabled: Boolean(cfg), mode: cfg?.mode ?? resolveCashfreeMode(env.CASHFREE_ENV) });
+  }
+
+  if (second === 'quote' && method === 'POST') {
+    if (!sameSite(request, env)) return json({ error: 'Cross-origin request rejected.' }, 403);
+    const state = normalizeAdminStore(await getJson(env, 'admin-store'));
+    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+    const { quote, error } = quoteCheckout(state, body?.items, body?.discountCode);
+    return quote ? json(quote) : json({ error: error ?? 'Invalid bag.' }, 400);
+  }
+
+  if (second === 'create-order' && method === 'POST') {
+    if (!sameSite(request, env)) return json({ error: 'Cross-origin request rejected.' }, 403);
+    const cfg = cashfreeConfig(env);
+    if (!cfg) return json({ error: 'Online payments are not configured yet.' }, 503);
+    const state = normalizeAdminStore(await getJson(env, 'admin-store'));
+    const { pending, error } = parseCheckoutInput(state, await request.json().catch(() => null));
+    if (!pending) return json({ error: error ?? 'Invalid checkout details.' }, 400);
+    await putJson(env, `checkout:${pending.cfOrderId}`, pending);
+    const siteOrigin = request.headers.get('origin') ?? new URL(request.url).origin;
+    try {
+      const created = await createCashfreeOrder(cfg, pending, siteOrigin);
+      return json({
+        orderId: created.cfOrderId,
+        paymentSessionId: created.paymentSessionId,
+        total: pending.total,
+        mode: cfg.mode,
+      });
+    } catch (err) {
+      return json({ error: err instanceof Error ? err.message : 'Cashfree request failed.' }, 502);
+    }
+  }
+
+  if (second === 'verify' && method === 'POST') {
+    if (!sameSite(request, env)) return json({ error: 'Cross-origin request rejected.' }, 403);
+    const cfg = cashfreeConfig(env);
+    if (!cfg) return json({ error: 'Online payments are not configured yet.' }, 503);
+    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+    const orderId = body?.orderId;
+    if (typeof orderId !== 'string' || !/^GAM_[a-z0-9_]+$/i.test(orderId)) {
+      return json({ error: 'Valid order ID is required.' }, 400);
+    }
+    const pending = (await getJson(env, `checkout:${orderId}`)) as PendingCheckout | null;
+    if (!pending) return json({ error: 'Checkout session not found.' }, 404);
+    const state = normalizeAdminStore(await getJson(env, 'admin-store'));
+    const existing = state.orders.find((o) => o.paymentReference === orderId);
+    if (existing) return json({ ok: true, status: 'PAID', order: existing });
+    try {
+      const cfOrder = await fetchCashfreeOrder(cfg, orderId);
+      if (cfOrder.orderStatus === 'PAID' && cfOrder.orderAmount >= pending.total) {
+        const order = finalizePaidCheckout(state, pending);
+        await putJson(env, 'admin-store', state);
+        await putJson(env, `checkout:${orderId}`, pending);
+        return json({ ok: true, status: 'PAID', order });
+      }
+      return json({ ok: false, status: cfOrder.orderStatus });
+    } catch (err) {
+      return json({ error: err instanceof Error ? err.message : 'Cashfree verification failed.' }, 502);
+    }
+  }
+
+  if (second === 'webhook' && method === 'POST') {
+    const cfg = cashfreeConfig(env);
+    if (!cfg) return json({ error: 'Cashfree is not configured.' }, 503);
+    const timestamp = request.headers.get('x-webhook-timestamp') ?? '';
+    const signature = request.headers.get('x-webhook-signature') ?? '';
+    const rawBody = await request.text();
+    const verified = await verifyCashfreeWebhookSignature(cfg.secretKey, timestamp, rawBody, signature);
+    if (!verified) return json({ error: 'Invalid webhook signature.' }, 401);
+    let payload: {
+      data?: {
+        order?: { order_id?: unknown; order_amount?: unknown };
+        payment?: { payment_status?: unknown; cf_payment_id?: unknown };
+      };
+    } | null = null;
+    try {
+      payload = JSON.parse(rawBody);
+    } catch {
+      return json({ error: 'Invalid webhook payload.' }, 400);
+    }
+    const orderId = typeof payload?.data?.order?.order_id === 'string' ? payload.data.order.order_id : '';
+    const paymentStatus = payload?.data?.payment?.payment_status;
+    if (paymentStatus === 'SUCCESS' && orderId) {
+      const pending = (await getJson(env, `checkout:${orderId}`)) as PendingCheckout | null;
+      if (pending && Number(payload?.data?.order?.order_amount ?? 0) >= pending.total) {
+        const state = normalizeAdminStore(await getJson(env, 'admin-store'));
+        const paymentId = payload?.data?.payment?.cf_payment_id
+          ? String(payload.data.payment.cf_payment_id)
+          : undefined;
+        finalizePaidCheckout(state, pending, paymentId);
+        await putJson(env, 'admin-store', state);
+        await putJson(env, `checkout:${orderId}`, pending);
+      }
+    }
+    return json({ ok: true });
+  }
+
+  return null;
+}
+
+async function route(ctx: Context): Promise<Response> {
+  const { request, env, parts } = ctx;
+  const method = request.method;
+  const [head, second, id] = parts;
+
+  if (head === 'checkout') {
+    const res = await handleCheckout(ctx);
+    if (res) return res;
+  }
+
+  if (head === 'login' && method === 'POST') return login(ctx);
+  if (head === 'logout' && method === 'POST') return json({ ok: true });
+  if (head === 'session' && method === 'GET') {
+    return (await authorized(request, env))
+      ? json({ ok: true, username: user(env) })
+      : json({ error: 'Unauthorized' }, 401);
+  }
+
+  if (head === 'content') {
+    if (method === 'GET') return json(parseContent(await getJson(env, 'content')) ?? DEFAULT_CONTENT);
+    if (method === 'PUT') {
+      if (!(await authorized(request, env))) return json({ error: 'Unauthorized' }, 401);
+      if (!sameSite(request, env)) return json({ error: 'Cross-origin request rejected.' }, 403);
+      const content = parseContent(await request.json().catch(() => null));
+      if (!content) return json({ error: 'Invalid content.' }, 400);
+      await putJson(env, 'content', content);
+      return json(content);
+    }
+  }
+
+  if (head === 'media' && second && method === 'GET') {
+    if (!/^[a-z0-9_]+\.(?:jpg|png|webp|gif|avif)$/.test(second)) return new Response(null, { status: 400 });
+    return (await getMedia(env, second)) ?? new Response(null, { status: 404 });
+  }
+  if (head === 'media' && method === 'POST') {
+    if (!(await authorized(request, env))) return json({ error: 'Unauthorized' }, 401);
+    if (!sameSite(request, env)) return json({ error: 'Cross-origin request rejected.' }, 403);
+    const upload = parseUpload(await request.json().catch(() => null));
+    if (!upload) return json({ error: 'Invalid image. Use a JPG, PNG, WebP, GIF or AVIF under 5 MB.' }, 400);
+    const name = mediaName(upload.key, upload.ext);
+    await env.MEDIA.put(name, toBase64(upload.bytes));
+    return json({ url: `/api/media/${name}` });
+  }
+  if (head === 'admin' && second === 'media' && method === 'POST') {
+    if (!(await authorized(request, env))) return json({ error: 'Unauthorized' }, 401);
+    if (!sameSite(request, env)) return json({ error: 'Cross-origin request rejected.' }, 403);
+    const upload = parseAdminMediaUpload(await request.json().catch(() => null));
+    if (!upload) return json({ error: 'Invalid image. Use a JPG, PNG, WebP, GIF or AVIF under 5 MB.' }, 400);
+    await env.MEDIA.put(upload.filename, toBase64(upload.bytes));
+    return json({ url: `/api/media/${upload.filename}` });
+  }
+
+  if (head === 'admin' && second === 'state' && method === 'GET') {
+    return (await authorized(request, env))
+      ? json(normalizeAdminStore(await getJson(env, 'admin-store')))
+      : json({ error: 'Unauthorized' }, 401);
+  }
+
+  if (head === 'admin' && method === 'POST' && second === 'products' && !id) {
+    return mutate(ctx, (state, body) => {
+      const product = upsertProduct(state, body);
+      return product ? { extra: { product } } : { error: 'Invalid product details.' };
+    });
+  }
+  if (head === 'admin' && method === 'PUT' && second === 'products' && id) {
+    return mutate(ctx, (state, body) => {
+      const product = upsertProduct(state, body, id);
+      return product ? { extra: { product } } : { error: 'Invalid product details.' };
+    });
+  }
+  if (head === 'admin' && method === 'DELETE' && second === 'products' && id) {
+    return mutate(ctx, (state) => {
+      state.products = state.products.filter((product) => product.id !== id);
+      return {};
+    });
+  }
+
+  if (head === 'admin' && second === 'orders' && id && parts[3] === 'ship' && method === 'POST') {
+    if (!(await authorized(request, env))) return json({ error: 'Unauthorized' }, 401);
+    if (!sameSite(request, env)) return json({ error: 'Cross-origin request rejected.' }, 403);
+    if (!env.SHIPROCKET_EMAIL || !env.SHIPROCKET_PASSWORD || !env.SHIPROCKET_PICKUP_LOCATION) {
+      return json({ error: 'Shiprocket is not configured.' }, 503);
+    }
+    const state = normalizeAdminStore(await getJson(env, 'admin-store'));
+    const order = state.orders.find((entry) => entry.id === id);
+    if (!order) return json({ error: 'Order not found.' }, 404);
+    if (order.shipment) return json({ error: 'Shipment already created.', shipment: order.shipment }, 409);
+    const body = (await request.json().catch(() => null)) as ShipInput | null;
+    try {
+      const shipment = await createShipment(
+        {
+          email: env.SHIPROCKET_EMAIL,
+          password: env.SHIPROCKET_PASSWORD,
+          pickupLocation: env.SHIPROCKET_PICKUP_LOCATION,
+          channel: env.SHIPROCKET_CHANNEL,
+        },
+        order,
+        (body && typeof body === 'object' ? body : {}) as ShipInput,
+      );
+      order.shipment = shipment;
+      order.status = 'Shipped';
+      await putJson(env, 'admin-store', state);
+      return json({ state, order, shipment });
+    } catch (error) {
+      return json({ error: error instanceof Error ? error.message : 'Shiprocket request failed.' }, 502);
+    }
+  }
+
+  if (head === 'admin' && second === 'orders') {
+    if (method === 'POST' && !id) {
+      return mutate(ctx, (state, body) => {
+        const order = createOrder(state, body);
+        return order ? { extra: { order } } : { error: 'Invalid order details.' };
+      });
+    }
+    if (method === 'PATCH' && id) {
+      return mutate(ctx, (state, body) => {
+        const order = updateOrderStatus(state, id, body);
+        return order ? { extra: { order } } : { error: 'Order not found.', status: 404 };
+      });
+    }
+  }
+
+  const collections = {
+    customers: { add: upsertCustomer, error: 'Valid name and email are required.' },
+    discounts: { add: upsertDiscount, error: 'Invalid discount code or value.' },
+    campaigns: { add: upsertCampaign, error: 'Campaign title is required.' },
+  } as const;
+  if (head === 'admin' && second && second in collections) {
+    const collection = collections[second as keyof typeof collections];
+    if (method === 'POST' && !id) {
+      return mutate(ctx, (state, body) => {
+        const item = collection.add(state, body);
+        return item ? { extra: { [second.slice(0, -1)]: item } } : { error: collection.error };
+      });
+    }
+    if (method === 'PUT' && id) {
+      return mutate(ctx, (state, body) => {
+        const item = collection.add(state, body, id);
+        return item ? { extra: { [second.slice(0, -1)]: item } } : { error: collection.error };
+      });
+    }
+    if (method === 'DELETE' && id) {
+      return mutate(ctx, (state) => {
+        const store = state as unknown as Record<string, { id: string }[]>;
+        store[second] = store[second].filter((item) => item.id !== id);
+        return {};
+      });
+    }
+  }
+
+  if (head === 'admin' && second === 'tickets') {
+    if (method === 'POST' && !id) {
+      return mutate(ctx, (state, body) => {
+        const ticket = upsertTicket(state, body);
+        return ticket ? { extra: { ticket } } : { error: 'Customer, subject, and message are required.' };
+      });
+    }
+    if (method === 'PATCH' && id) {
+      return mutate(ctx, (state, body) => {
+        const ticket = upsertTicket(state, body, id);
+        return ticket ? { extra: { ticket } } : { error: 'Ticket not found.', status: 404 };
+      });
+    }
+  }
+
+  if (head === 'admin' && second === 'notifications' && id === 'read' && method === 'PATCH') {
+    return mutate(ctx, (state, body) => {
+      const targetId = (body as Record<string, unknown> | null)?.id;
+      const target = typeof targetId === 'string' ? targetId : null;
+      state.notifications = state.notifications.map((note) =>
+        target === null || note.id === target ? { ...note, read: true } : note,
+      );
+      return {};
+    });
+  }
+
+  if (head === 'admin' && second === 'settings' && method === 'PUT') {
+    return mutate(ctx, (state, body) => ({ extra: { settings: updateSettings(state, body) } }));
+  }
+
+  if (head === 'admin' && second === 'reset' && method === 'POST') {
+    return mutate(ctx, () => ({ next: createDefaultAdminStore() }));
+  }
+
+  return json({ error: 'Not found.' }, 404);
+}
+
+export async function onRequest(context: PageContext): Promise<Response> {
+  const { request, env } = context;
+  const parts = new URL(request.url).pathname.replace(/^\/api\/?/, '').split('/').filter(Boolean);
+  const cors = corsHeaders(request, env);
+  if (request.method === 'OPTIONS' && cors) return new Response(null, { status: 204, headers: cors });
+  const ip = request.headers.get('cf-connecting-ip') ?? request.headers.get('x-forwarded-for') ?? 'unknown';
+  let response: Response;
+  try {
+    response = await route({ request, env, parts, cors, ip });
+  } catch (error) {
+    console.error(error);
+    response = json({ error: 'Server error.' }, 500);
+  }
+  if (cors) for (const [name, value] of Object.entries(cors)) response.headers.set(name, value);
+  return response;
+}

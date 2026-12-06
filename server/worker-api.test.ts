@@ -1,0 +1,214 @@
+import { createHmac } from 'node:crypto';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { hashPassword } from './auth';
+import { DEFAULT_CONTENT } from '../src/lib/editable-content';
+import { onRequest } from '../functions/api/[[path]]';
+
+const db = new Map<string, string>();
+const media = new Map<string, string>();
+
+const env = {
+  DB: {
+    prepare: () => ({
+      bind: (...values: unknown[]) => ({
+        first: async <T>() => {
+          const value = db.get(values[0] as string);
+          return (value ? { value } : null) as T | null;
+        },
+        run: async () => {
+          db.set(values[0] as string, values[1] as string);
+          return {};
+        },
+      }),
+    }),
+  },
+  MEDIA: {
+    get: async (key: string) => media.get(key) ?? null,
+    put: async (key: string, value: string) => void media.set(key, value),
+  },
+  ADMIN_USER: 'admin',
+  ADMIN_PASSWORD_HASH: await hashPassword('correct horse'),
+  SESSION_SECRET: 'test-secret',
+  ALLOWED_ORIGINS: 'https://gamanchis.com',
+  CASHFREE_APP_ID: 'cf_test_app',
+  CASHFREE_SECRET_KEY: 'cf_test_secret',
+  CASHFREE_ENV: 'sandbox',
+};
+
+const call = (path: string, init: RequestInit = {}, origin = 'https://gamanchis.com') =>
+  onRequest({
+    request: new Request(`https://gamanchis.com${path}`, {
+      ...init,
+      headers: { origin, ...(init.headers ?? {}) },
+    }),
+    env,
+  });
+
+const post = (body: unknown): RequestInit => ({
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
+test('content reads from D1 with defaults and rejects unauthorized writes', async () => {
+  const initial = await call('/api/content');
+  assert.deepEqual(await initial.json(), DEFAULT_CONTENT);
+
+  const denied = await call('/api/content', { ...post({}), method: 'PUT' });
+  assert.equal(denied.status, 401);
+});
+
+test('login issues a token that authorizes admin state changes', async () => {
+  const login = await call('/api/login', post({ username: 'admin', password: 'wrong' }));
+  assert.equal(login.status, 401);
+
+  const ok = await call('/api/login', post({ username: 'admin', password: 'correct horse' }));
+  assert.equal(ok.status, 200);
+  const { token } = (await ok.json()) as { token: string };
+  const auth = { Authorization: `Bearer ${token}` };
+
+  const session = await call('/api/session', { headers: auth });
+  assert.equal(session.status, 200);
+
+  const crossOrigin = await call(
+    '/api/admin/products',
+    {
+      method: 'POST',
+      headers: { ...auth, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Evil Bar', price: 1, stock: 1 }),
+    },
+    'https://evil.example',
+  );
+  assert.equal(crossOrigin.status, 403);
+
+  const changed = await call(
+    '/api/admin/products',
+    {
+      method: 'POST',
+      headers: { ...auth, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Test Bar', price: 100, stock: 3, category: 'Signature Bars' }),
+    },
+  );
+  assert.equal(changed.status, 200);
+  const { state } = (await changed.json()) as { state: { products: { name: string }[] } };
+  assert.ok(state.products.some((product) => product.name === 'Test Bar'));
+
+  const persisted = await call('/api/admin/state', { headers: auth });
+  assert.equal(persisted.status, 200);
+});
+
+test('media uploads are served back from KV', async () => {
+  const authHeader = { Authorization: `Bearer ${(await (await call('/api/login', post({ username: 'admin', password: 'correct horse' }))).json()).token}` };
+  const upload = await call(
+    '/api/media',
+    {
+      method: 'POST',
+      headers: { ...authHeader, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: 'soap_l', dataUrl: 'data:image/png;base64,aGVsbG8=' }),
+    },
+  );
+  assert.equal(upload.status, 200);
+  const { url } = (await upload.json()) as { url: string };
+
+  const served = await call(url);
+  assert.equal(served.status, 200);
+  assert.match(served.headers.get('Content-Type') ?? '', /image\/png/);
+  assert.equal(await served.text(), 'hello');
+});
+
+test('cashfree checkout creates order, verifies webhook, and finalizes idempotently', async () => {
+  const cfgRes = await call('/api/checkout/config');
+  assert.equal(cfgRes.status, 200);
+  assert.deepEqual(await cfgRes.json(), { enabled: true, mode: 'sandbox' });
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url);
+    if (u.endsWith('/pg/orders')) {
+      const body = JSON.parse(String(init?.body ?? '{}')) as { order_id: string };
+      return new Response(
+        JSON.stringify({ order_id: body.order_id, payment_session_id: 'session_worker_1' }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    if (u.includes('/pg/orders/GAM_')) {
+      return new Response(
+        JSON.stringify({ order_status: 'PAID', order_amount: 199 }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    return new Response('{}', { status: 404 });
+  }) as typeof fetch;
+
+  try {
+    const createRes = await call(
+      '/api/checkout/create-order',
+      post({
+        customerName: 'Riya Sharma',
+        customerEmail: 'riya@example.com',
+        phone: '9876543210',
+        shippingAddress: '10 MG Road',
+        shippingCity: 'Pune',
+        shippingState: 'Maharashtra',
+        postcode: '411001',
+        items: [{ variantId: '47792332570864', qty: 1 }],
+      }),
+    );
+    assert.equal(createRes.status, 200);
+    const created = (await createRes.json()) as { orderId: string; paymentSessionId: string; total: number };
+    assert.equal(created.paymentSessionId, 'session_worker_1');
+    assert.equal(created.total, 199);
+
+    const ts = '1733480100';
+    const webhookBody = JSON.stringify({
+      type: 'PAYMENT_SUCCESS_WEBHOOK',
+      data: {
+        order: { order_id: created.orderId, order_amount: 199 },
+        payment: { payment_status: 'SUCCESS', cf_payment_id: 'cf_pay_999' },
+      },
+    });
+    const sig = createHmac('sha256', env.CASHFREE_SECRET_KEY)
+      .update(`${ts}${webhookBody}`)
+      .digest('base64');
+
+    const badWebhook = await call(
+      '/api/checkout/webhook',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-webhook-timestamp': ts,
+          'x-webhook-signature': 'bad_sig',
+        },
+        body: webhookBody,
+      },
+      'https://payments.cashfree.com',
+    );
+    assert.equal(badWebhook.status, 401);
+
+    const goodWebhook = await call(
+      '/api/checkout/webhook',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-webhook-timestamp': ts,
+          'x-webhook-signature': sig,
+        },
+        body: webhookBody,
+      },
+      'https://payments.cashfree.com',
+    );
+    assert.equal(goodWebhook.status, 200);
+
+    const verifyRes = await call('/api/checkout/verify', post({ orderId: created.orderId }));
+    assert.equal(verifyRes.status, 200);
+    const verified = (await verifyRes.json()) as { ok: boolean; status: string; order: { id: string; paymentReference: string } };
+    assert.equal(verified.ok, true);
+    assert.equal(verified.status, 'PAID');
+    assert.equal(verified.order.paymentReference, created.orderId);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

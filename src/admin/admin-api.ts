@@ -6,6 +6,7 @@ import type {
   AdminProduct,
   AdminStoreState,
   OrderStatus,
+  ShipmentInfo,
   StoreSettings,
   SupportTicket,
 } from '../lib/admin-types';
@@ -146,6 +147,26 @@ export const adminApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
+  shipOrder: (
+    id: string,
+    payload: {
+      postcode: string;
+      state: string;
+      phone: string;
+      length?: number;
+      breadth?: number;
+      height?: number;
+      weight?: number;
+    },
+  ) =>
+    readJson<{ state: AdminStoreState; order: AdminOrder; shipment: ShipmentInfo }>(
+      `/api/admin/orders/${encodeURIComponent(id)}/ship`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+    ),
 
   createCustomer: (payload: Partial<AdminCustomer>) =>
     readJson<{ state: AdminStoreState; customer: AdminCustomer }>('/api/admin/customers', {

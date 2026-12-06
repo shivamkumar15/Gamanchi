@@ -3,14 +3,22 @@ import {createRoot} from 'react-dom/client';
 import {AdminPage} from './AdminPage.tsx';
 import App from './App.tsx';
 import {CartDrawer, CartProvider} from './Cart.tsx';
+import {CheckoutPage} from './components/CheckoutPage.tsx';
 import {AboutPage, ContactPage, ShopPage, currentRoute} from './pages.tsx';
 import './index.css';
 
+function resolveRoute(): string {
+  if (new URLSearchParams(window.location.search).has('cf_order_id')) {
+    return 'checkout';
+  }
+  return currentRoute();
+}
+
 function RoutedApp() {
-  const [route, setRoute] = useState(currentRoute);
+  const [route, setRoute] = useState(resolveRoute);
 
   useEffect(() => {
-    const onChange = () => setRoute(currentRoute());
+    const onChange = () => setRoute(resolveRoute());
     window.addEventListener('hashchange', onChange);
     window.addEventListener('popstate', onChange);
     return () => {
@@ -27,14 +35,17 @@ function RoutedApp() {
           ? "Contact Us — Gamanchi's"
           : route === 'shop'
             ? "Shop — Gamanchi's"
-            : route === 'admin'
-              ? "Admin — Gamanchi's"
-              : "Gamanchi's — 100% Natural Soaps";
+            : route === 'checkout'
+              ? "Checkout — Gamanchi's"
+              : route === 'admin'
+                ? "Admin — Gamanchi's"
+                : "Gamanchi's — 100% Natural Soaps";
   }, [route]);
 
   if (route === 'about') return <AboutPage />;
   if (route === 'contact') return <ContactPage />;
   if (route === 'shop') return <ShopPage />;
+  if (route === 'checkout') return <CheckoutPage />;
   if (route === 'admin') return <AdminPage />;
   return <App />;
 }

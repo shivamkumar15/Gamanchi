@@ -1,5 +1,5 @@
 import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from 'react';
-import { Check, Printer, Plus, Trash2, Upload, X } from 'lucide-react';
+import { Check, ExternalLink, Printer, Plus, Trash2, Truck, Upload, X } from 'lucide-react';
 import type {
   AdminCampaign,
   AdminCustomer,
@@ -334,14 +334,37 @@ export function OrderDetailModal({
   order,
   onClose,
   onUpdate,
+  onShip,
 }: {
   order: AdminOrder;
   onClose: () => void;
   onUpdate: (orderId: string, payload: { status: OrderStatus; notes: string }) => Promise<void>;
+  onShip?: (
+    orderId: string,
+    payload: {
+      postcode: string;
+      state: string;
+      phone: string;
+      weight?: number;
+    },
+  ) => Promise<void>;
 }) {
   const [status, setStatus] = useState<OrderStatus>(order.status);
   const [notes, setNotes] = useState(order.notes);
   const [saving, setSaving] = useState(false);
+
+  const inferredPin = order.shippingPostcode ?? (/\b(\d{6})\b/.exec(order.shippingAddress)?.[1] || '');
+  const [postcode, setPostcode] = useState(inferredPin);
+  const [shipState, setShipState] = useState(order.shippingState ?? '');
+  const [phone, setPhone] = useState(order.customerPhone ?? '');
+  const [weight, setWeight] = useState('0.5');
+  const [shippingBusy, setShippingBusy] = useState(false);
+  const [shipError, setShipError] = useState('');
+
+  useEffect(() => {
+    setStatus(order.status);
+    setNotes(order.notes);
+  }, [order.status, order.notes]);
 
   const handleSave = async () => {
     setSaving(true);
@@ -350,6 +373,24 @@ export function OrderDetailModal({
       onClose();
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleCreateShipment = async () => {
+    if (!onShip) return;
+    setShipError('');
+    setShippingBusy(true);
+    try {
+      await onShip(order.id, {
+        postcode: postcode.trim(),
+        state: shipState.trim(),
+        phone: phone.replace(/\D/g, '').slice(-10),
+        weight: Number(weight) > 0 ? Number(weight) : 0.5,
+      });
+    } catch (err) {
+      setShipError(err instanceof Error ? err.message : 'Could not create Shiprocket shipment.');
+    } finally {
+      setShippingBusy(false);
     }
   };
 
@@ -430,6 +471,101 @@ export function OrderDetailModal({
               placeholder="Tracking number or gift note"
             />
           </div>
+        </div>
+
+        <div className="rounded-xl border border-[#e7e0d4] bg-[#f7f4ee] p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#232a1d]">
+              <Truck size={15} className="text-[#4b5f3d]" />
+              <span>Shiprocket Dispatch</span>
+            </div>
+            {order.shipment ? (
+              <span className="rounded-full bg-[#e4eedb] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#2f5126]">
+                Shipment #{order.shipment.shipmentId}
+              </span>
+            ) : null}
+          </div>
+
+          {order.shipment ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#4f493f]">
+              <div className="space-y-0.5">
+                <p>
+                  Courier: <strong className="text-[#232a1d]">{order.shipment.courier || 'Assigned on Shiprocket'}</strong>
+                </p>
+                {order.shipment.awb ? (
+                  <p>
+                    AWB: <strong className="text-[#232a1d]">{order.shipment.awb}</strong>
+                  </p>
+                ) : null}
+              </div>
+              {order.shipment.trackingUrl ? (
+                <a
+                  href={order.shipment.trackingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-xl border border-[#cfd8c5] bg-white px-3 py-1.5 text-xs font-medium text-[#2f3b26] hover:bg-[#eff4ea]"
+                >
+                  Track Shipment <ExternalLink size={12} />
+                </a>
+              ) : null}
+            </div>
+          ) : order.status === 'Cancelled' ? (
+            <p className="text-xs text-[#7a7266]">Cancelled orders cannot be dispatched via Shiprocket.</p>
+          ) : (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                <div>
+                  <label className={labelCls}>PIN Code</label>
+                  <input
+                    className={inputCls}
+                    value={postcode}
+                    onChange={(e) => setPostcode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="400001"
+                    maxLength={6}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>State</label>
+                  <input
+                    className={inputCls}
+                    value={shipState}
+                    onChange={(e) => setShipState(e.target.value)}
+                    placeholder="Maharashtra"
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>10-digit Phone</label>
+                  <input
+                    className={inputCls}
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    placeholder="9876543210"
+                    maxLength={10}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>Weight (kg)</label>
+                  <input
+                    className={inputCls}
+                    type="number"
+                    min="0.1"
+                    step="0.1"
+                    value={weight}
+                    onChange={(e) => setWeight(e.target.value)}
+                  />
+                </div>
+              </div>
+              {shipError ? <p className="text-xs text-[#9c3221]">{shipError}</p> : null}
+              <button
+                type="button"
+                disabled={shippingBusy || !onShip}
+                onClick={handleCreateShipment}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#4b5f3d] px-4 py-2 text-xs font-medium text-white hover:bg-[#3b4c30] disabled:opacity-50 cursor-pointer"
+              >
+                <Truck size={14} /> {shippingBusy ? 'Creating Shipment…' : 'Create Shiprocket Shipment'}
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2">

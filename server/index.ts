@@ -13,22 +13,33 @@ import {
   verifyPassword,
   verifySession,
 } from './auth';
+import { mediaName, parseContent, parseUpload } from './content';
 import {
+  createCashfreeOrder,
+  fetchCashfreeOrder,
+  finalizePaidCheckout,
+  parseCheckoutInput,
+  quoteCheckout,
+  resolveCashfreeMode,
+  verifyCashfreeWebhookSignature,
+  type CashfreeConfig,
+} from './cashfree';
+import { createShipment, type ShipInput } from './shiprocket';
+import {
+  loadAdminStore,
+  loadCheckout,
   loadContent,
-  mediaName,
   MEDIA_DIR,
-  parseContent,
-  parseUpload,
+  saveAdminMedia,
+  saveAdminStore,
+  saveCheckout,
   saveContent,
   saveMedia,
-} from './content';
+} from './node-store';
 import {
   createDefaultAdminStore,
   createOrder,
-  loadAdminStore,
   parseAdminMediaUpload,
-  saveAdminMedia,
-  saveAdminStore,
   updateOrderStatus,
   updateSettings,
   upsertCampaign,
@@ -47,11 +58,11 @@ const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? '')
 const adminUser = process.env.ADMIN_USER ?? 'admin';
 let passwordHash = process.env.ADMIN_PASSWORD_HASH;
 if (!passwordHash && process.env.ADMIN_PASSWORD) {
-  passwordHash = hashPassword(process.env.ADMIN_PASSWORD);
+  passwordHash = await hashPassword(process.env.ADMIN_PASSWORD);
 }
 if (!passwordHash) {
   const generated = randomBytes(12).toString('base64url');
-  passwordHash = hashPassword(generated);
+  passwordHash = await hashPassword(generated);
   console.log(`\n  No admin password configured. Generated one:\n\n  ${generated}\n`);
   console.log('  Set ADMIN_PASSWORD_HASH to choose your own (see README).\n');
 }
@@ -78,7 +89,14 @@ app.use((req, res, next) => {
   }
   next();
 });
-app.use(express.json({ limit: '12mb' }));
+app.use(
+  express.json({
+    limit: '12mb',
+    verify: (req, _res, buf) => {
+      (req as Request & { rawBody?: string }).rawBody = buf.toString('utf8');
+    },
+  }),
+);
 
 function isSameOrigin(req: Request): boolean {
   const origin = req.get('origin');
@@ -86,17 +104,17 @@ function isSameOrigin(req: Request): boolean {
   return sameOrigin(origin, req.get('host'), req.get('x-forwarded-host'));
 }
 
-function requireAuth(req: Request, res: Response, next: NextFunction): void {
+async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
   const auth = req.get('authorization');
   const token = auth?.startsWith('Bearer ') ? auth.slice(7) : null;
-  if (!token || !verifySession(token, adminUser, secret)) {
+  if (!token || !(await verifySession(token, adminUser, secret))) {
     res.status(401).json({ error: 'Unauthorized' });
     return;
   }
   next();
 }
 
-app.post('/api/login', (req, res) => {
+app.post('/api/login', async (req, res) => {
   const ip = req.ip ?? 'unknown';
   const { username, password } = (req.body ?? {}) as Record<string, unknown>;
   if (limiter.blocked(ip)) {
@@ -107,7 +125,7 @@ app.post('/api/login', (req, res) => {
     typeof username !== 'string' ||
     typeof password !== 'string' ||
     username !== adminUser ||
-    !verifyPassword(password, passwordHash!)
+    !(await verifyPassword(password, passwordHash!))
   ) {
     limiter.fail(ip);
     res.status(401).json({ error: 'Invalid username or password.' });
@@ -115,7 +133,7 @@ app.post('/api/login', (req, res) => {
   }
   limiter.clear(ip);
   // Bearer token instead of a cookie: the storefront calls this API from another origin.
-  res.json({ ok: true, token: signSession(adminUser, secret) });
+  res.json({ ok: true, token: await signSession(adminUser, secret) });
 });
 
 app.post('/api/logout', (_req, res) => {
@@ -239,6 +257,46 @@ app.post('/api/admin/orders', requireAuth, (req, res) => {
   }
   saveAdminStore(state);
   res.json({ state, order });
+});
+
+app.post('/api/admin/orders/:id/ship', requireAuth, async (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  if (
+    !process.env.SHIPROCKET_EMAIL ||
+    !process.env.SHIPROCKET_PASSWORD ||
+    !process.env.SHIPROCKET_PICKUP_LOCATION
+  ) {
+    res.status(503).json({ error: 'Shiprocket is not configured.' });
+    return;
+  }
+  const state = loadAdminStore();
+  const order = state.orders.find((entry) => entry.id === req.params.id);
+  if (!order) {
+    res.status(404).json({ error: 'Order not found.' });
+    return;
+  }
+  if (order.shipment) {
+    res.status(409).json({ error: 'Shipment already created.', shipment: order.shipment });
+    return;
+  }
+  try {
+    const shipment = await createShipment(
+      {
+        email: process.env.SHIPROCKET_EMAIL,
+        password: process.env.SHIPROCKET_PASSWORD,
+        pickupLocation: process.env.SHIPROCKET_PICKUP_LOCATION,
+        channel: process.env.SHIPROCKET_CHANNEL,
+      },
+      order,
+      (req.body ?? {}) as ShipInput,
+    );
+    order.shipment = shipment;
+    order.status = 'Shipped';
+    saveAdminStore(state);
+    res.json({ state, order, shipment });
+  } catch (error) {
+    res.status(502).json({ error: error instanceof Error ? error.message : 'Shiprocket request failed.' });
+  }
 });
 
 app.patch('/api/admin/orders/:id', requireAuth, (req, res) => {
@@ -423,6 +481,131 @@ app.get('/api/catalog', async (_req, res) => {
   } finally {
     clearTimeout(timer);
   }
+});
+
+function getCashfreeConfig(): CashfreeConfig | null {
+  const appId = process.env.CASHFREE_APP_ID?.trim();
+  const secretKey = process.env.CASHFREE_SECRET_KEY?.trim();
+  if (!appId || !secretKey) return null;
+  return { appId, secretKey, mode: resolveCashfreeMode(process.env.CASHFREE_ENV) };
+}
+
+app.get('/api/checkout/config', (_req, res) => {
+  const cfg = getCashfreeConfig();
+  res.json({ enabled: Boolean(cfg), mode: cfg?.mode ?? resolveCashfreeMode(process.env.CASHFREE_ENV) });
+});
+
+app.post('/api/checkout/quote', (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  const state = loadAdminStore();
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const { quote, error } = quoteCheckout(state, body.items, body.discountCode);
+  if (!quote) {
+    res.status(400).json({ error: error ?? 'Invalid bag.' });
+    return;
+  }
+  res.json(quote);
+});
+
+app.post('/api/checkout/create-order', async (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  const cfg = getCashfreeConfig();
+  if (!cfg) {
+    res.status(503).json({ error: 'Online payments are not configured yet.' });
+    return;
+  }
+  const state = loadAdminStore();
+  const { pending, error } = parseCheckoutInput(state, req.body);
+  if (!pending) {
+    res.status(400).json({ error: error ?? 'Invalid checkout details.' });
+    return;
+  }
+  saveCheckout(pending);
+  const siteOrigin = req.get('origin') ?? `${req.protocol}://${req.get('host')}`;
+  try {
+    const created = await createCashfreeOrder(cfg, pending, siteOrigin);
+    res.json({
+      orderId: created.cfOrderId,
+      paymentSessionId: created.paymentSessionId,
+      total: pending.total,
+      mode: cfg.mode,
+    });
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Cashfree request failed.' });
+  }
+});
+
+app.post('/api/checkout/verify', async (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  const cfg = getCashfreeConfig();
+  if (!cfg) {
+    res.status(503).json({ error: 'Online payments are not configured yet.' });
+    return;
+  }
+  const orderId = (req.body as Record<string, unknown> | null)?.orderId;
+  if (typeof orderId !== 'string' || !/^GAM_[a-z0-9_]+$/i.test(orderId)) {
+    res.status(400).json({ error: 'Valid order ID is required.' });
+    return;
+  }
+  const pending = loadCheckout(orderId);
+  if (!pending) {
+    res.status(404).json({ error: 'Checkout session not found.' });
+    return;
+  }
+  const state = loadAdminStore();
+  const existing = state.orders.find((o) => o.paymentReference === orderId);
+  if (existing) {
+    res.json({ ok: true, status: 'PAID', order: existing });
+    return;
+  }
+  try {
+    const cfOrder = await fetchCashfreeOrder(cfg, orderId);
+    if (cfOrder.orderStatus === 'PAID' && cfOrder.orderAmount >= pending.total) {
+      const order = finalizePaidCheckout(state, pending);
+      saveAdminStore(state);
+      saveCheckout(pending);
+      res.json({ ok: true, status: 'PAID', order });
+      return;
+    }
+    res.json({ ok: false, status: cfOrder.orderStatus });
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Cashfree verification failed.' });
+  }
+});
+
+app.post('/api/checkout/webhook', async (req, res) => {
+  const cfg = getCashfreeConfig();
+  if (!cfg) {
+    res.status(503).json({ error: 'Cashfree is not configured.' });
+    return;
+  }
+  const timestamp = req.get('x-webhook-timestamp') ?? '';
+  const signature = req.get('x-webhook-signature') ?? '';
+  const rawBody = (req as Request & { rawBody?: string }).rawBody ?? '';
+  const verified = await verifyCashfreeWebhookSignature(cfg.secretKey, timestamp, rawBody, signature);
+  if (!verified) {
+    res.status(401).json({ error: 'Invalid webhook signature.' });
+    return;
+  }
+  const payload = (req.body ?? {}) as {
+    data?: {
+      order?: { order_id?: unknown; order_amount?: unknown };
+      payment?: { payment_status?: unknown; cf_payment_id?: unknown };
+    };
+  };
+  const orderId = typeof payload.data?.order?.order_id === 'string' ? payload.data.order.order_id : '';
+  const paymentStatus = payload.data?.payment?.payment_status;
+  if (paymentStatus === 'SUCCESS' && orderId) {
+    const pending = loadCheckout(orderId);
+    if (pending && Number(payload.data?.order?.order_amount ?? 0) >= pending.total) {
+      const state = loadAdminStore();
+      const paymentId = payload.data?.payment?.cf_payment_id ? String(payload.data.payment.cf_payment_id) : undefined;
+      finalizePaidCheckout(state, pending, paymentId);
+      saveAdminStore(state);
+      saveCheckout(pending);
+    }
+  }
+  res.json({ ok: true });
 });
 
 app.use('/api', (_req, res) => {

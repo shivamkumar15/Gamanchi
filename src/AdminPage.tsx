@@ -262,6 +262,20 @@ export function AdminPage() {
     notify(`Order #${orderId} marked ${res.order.status}`);
   };
 
+  const handleShipOrder = async (
+    orderId: string,
+    payload: { postcode: string; state: string; phone: string; weight?: number },
+  ) => {
+    const res = await adminApi.shipOrder(orderId, payload);
+    setStore(res.state);
+    setSelectedOrder(res.order);
+    notify(
+      res.shipment.awb
+        ? `Shiprocket shipment created (AWB ${res.shipment.awb})`
+        : `Shiprocket shipment #${res.shipment.shipmentId} created`,
+    );
+  };
+
   const handleSaveCustomer = async (payload: Partial<AdminCustomer>, existingId?: string) => {
     const res = existingId
       ? await adminApi.updateCustomer(existingId, payload)
@@ -1447,6 +1461,7 @@ export function AdminPage() {
           order={selectedOrder}
           onClose={() => setSelectedOrder(null)}
           onUpdate={(id, payload) => handleUpdateOrder(id, payload)}
+          onShip={(id, payload) => handleShipOrder(id, payload)}
         />
       ) : null}
 

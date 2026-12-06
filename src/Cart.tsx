@@ -18,19 +18,19 @@ import {
   setQty,
   type CartItem,
 } from './lib/cart-store';
-import { checkoutUrl, formatPrice } from './lib/shopify';
+import { formatPrice } from './lib/shopify';
 
 interface CartApi {
   items: CartItem[];
   count: number;
   total: number;
   isOpen: boolean;
-  add: (item: Omit<CartItem, 'qty'>, qty?: number) => void;
+  add: (item: Omit<CartItem, 'qty'>, qty?: number, options?: { openDrawer?: boolean }) => void;
   setQuantity: (variantId: string, qty: number) => void;
   remove: (variantId: string) => void;
+  clear: () => void;
   openCart: () => void;
   closeCart: () => void;
-  checkout: () => void;
 }
 
 const CartContext = createContext<CartApi | null>(null);
@@ -43,10 +43,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
     saveCart(items);
   }, [items]);
 
-  const add = useCallback((item: Omit<CartItem, 'qty'>, qty = 1) => {
-    setItems((current) => addItem(current, item, qty));
-    setIsOpen(true);
-  }, []);
+  const add = useCallback(
+    (item: Omit<CartItem, 'qty'>, qty = 1, options?: { openDrawer?: boolean }) => {
+      setItems((current) => addItem(current, item, qty));
+      if (options?.openDrawer !== false) setIsOpen(true);
+    },
+    [],
+  );
 
   const setQuantity = useCallback((variantId: string, qty: number) => {
     setItems((current) => setQty(current, variantId, qty));
@@ -56,13 +59,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setItems((current) => removeItem(current, variantId));
   }, []);
 
+  const clear = useCallback(() => {
+    setItems([]);
+  }, []);
+
   const openCart = useCallback(() => setIsOpen(true), []);
   const closeCart = useCallback(() => setIsOpen(false), []);
-
-  const checkout = useCallback(() => {
-    if (!items.length) return;
-    window.location.assign(checkoutUrl(items));
-  }, [items]);
 
   const value = useMemo<CartApi>(
     () => ({
@@ -73,11 +75,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
       add,
       setQuantity,
       remove,
+      clear,
       openCart,
       closeCart,
-      checkout,
     }),
-    [items, isOpen, add, setQuantity, remove, openCart, closeCart, checkout],
+    [items, isOpen, add, setQuantity, remove, clear, openCart, closeCart],
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
@@ -105,7 +107,7 @@ export function CartButton() {
 }
 
 export function CartDrawer() {
-  const { items, total, isOpen, closeCart, setQuantity, remove, checkout } = useCart();
+  const { items, total, isOpen, closeCart, setQuantity, remove } = useCart();
   const [mounted, setMounted] = useState(isOpen);
   const [shown, setShown] = useState(false);
 
@@ -226,8 +228,15 @@ export function CartDrawer() {
                 <span>Subtotal</span>
                 <span>{formatPrice(total)}</span>
               </div>
-              <p className="cart-note">Shipping and taxes are calculated at checkout.</p>
-              <button type="button" className="pill-btn dark cart-checkout-btn" onClick={checkout}>
+              <p className="cart-note">UPI, Cards &amp; Netbanking secured by Cashfree.</p>
+              <button
+                type="button"
+                className="pill-btn dark cart-checkout-btn"
+                onClick={() => {
+                  closeCart();
+                  window.location.hash = '#/checkout';
+                }}
+              >
                 PROCEED TO CHECKOUT →
               </button>
               <button type="button" className="cart-continue" onClick={closeCart}>
