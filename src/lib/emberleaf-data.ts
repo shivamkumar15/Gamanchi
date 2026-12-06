@@ -49,7 +49,6 @@ export const BRAND_INFO = {
   youtubeUrl: 'https://www.youtube.com/@Gamanchis',
   email: 'gamanchis15@gmail.com',
   supportEmail: 'gamanchi.soap@gmail.com',
-  phone: '+91 76090 18771',
 } as const;
 
 export type SoapId = 'soap_l' | 'soap_r';
