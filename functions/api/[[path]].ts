@@ -41,7 +41,7 @@ interface MediaStore {
   get(key: string): Promise<string | null>;
   put(key: string, value: string): Promise<unknown>;
 }
-interface Env {
+export interface Env {
   DB: Database;
   MEDIA: MediaStore;
   ADMIN_USER?: string;

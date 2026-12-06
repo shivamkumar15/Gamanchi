@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { hashPassword } from './auth';
 import { DEFAULT_CONTENT } from '../src/lib/editable-content';
 import { onRequest } from '../functions/api/[[path]]';
+import worker from './worker';
 
 const db = new Map<string, string>();
 const media = new Map<string, string>();
@@ -211,4 +212,22 @@ test('cashfree checkout creates order, verifies webhook, and finalizes idempoten
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('worker entrypoint routes /api/* to API and static paths to ASSETS', async () => {
+  const apiRes = await worker.fetch(new Request('https://gamanchis.com/api/checkout/config'), env);
+  assert.equal(apiRes.status, 200);
+
+  let assetCalled = false;
+  const staticRes = await worker.fetch(new Request('https://gamanchis.com/shop'), {
+    ...env,
+    ASSETS: {
+      fetch: async () => {
+        assetCalled = true;
+        return new Response('<html>spa</html>', { status: 200 });
+      },
+    },
+  });
+  assert.equal(assetCalled, true);
+  assert.equal(await staticRes.text(), '<html>spa</html>');
 });

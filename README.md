@@ -43,47 +43,40 @@ npx wrangler d1 execute gamanchi --remote --file=data/seed.sql
 Skip the seed commands if you want the built-in default content instead.
 `data/seed.sql` is generated locally and is not committed.
 
-### 2. Connect GitHub to Cloudflare Pages
+### 2. Connect GitHub to Cloudflare Workers
 
-Cloudflare dashboard → **Workers & Pages** → **Create** → **Pages** →
-**Connect to Git** → select `shivamkumar15/Gamanchi` → **Begin setup**.
+Cloudflare dashboard → **Workers & Pages** → **Create** → **Import a repository** → select `shivamkumar15/Gamanchi`.
 
 | Setting | Value |
 | --- | --- |
 | Production branch | `main` |
-| Framework preset | None |
-| Build command | `npm ci && npm run build` |
-| Build output directory | `dist` |
-| Environment variable | `NODE_VERSION` = `22` |
+| Build command | `bun run build` (or `npm ci && npm run build`) |
+| Deploy command | `npx wrangler deploy` |
 
-`wrangler.toml` supplies the D1/KV bindings, `nodejs_compat`, and the non-secret
-variables. Every push to `main` redeploys automatically; the old GitHub Pages
-workflow was removed.
+`wrangler.toml` configures `server/worker.ts` as the Worker entrypoint, serves `dist/` via Cloudflare Workers Static Assets (`single-page-application` routing, running the Worker first for `/api/*`), and supplies the D1/KV bindings and non-secret variables. Every push to `main` redeploys automatically.
 
-### 3. Set the secrets (after the project exists)
+### 3. Set the secrets (after the Worker exists)
 
 ```sh
 npm run admin:hash -- "your-admin-password"   # paste output below
-npx wrangler pages secret put ADMIN_PASSWORD_HASH --project-name gamanchi
-npx wrangler pages secret put SESSION_SECRET --project-name gamanchi  # e.g. openssl rand -hex 32
+npx wrangler secret put ADMIN_PASSWORD_HASH
+npx wrangler secret put SESSION_SECRET       # e.g. openssl rand -hex 32
 ```
-
-Redeploy once from the Pages dashboard so the new secrets are picked up.
 
 ### 4. Cashfree & Shiprocket
 
-Set these Pages secrets (same values go in `.env.local` for local Express dev):
+Set these Worker secrets (same values go in `.env.local` for local Express dev):
 
 ```sh
 # Cashfree (Payments)
-npx wrangler pages secret put CASHFREE_APP_ID --project-name gamanchi
-npx wrangler pages secret put CASHFREE_SECRET_KEY --project-name gamanchi
+npx wrangler secret put CASHFREE_APP_ID
+npx wrangler secret put CASHFREE_SECRET_KEY
 # CASHFREE_ENV defaults to "production" in wrangler.toml (use "sandbox" in .env.local for test mode)
 
 # Shiprocket (Shipping)
-npx wrangler pages secret put SHIPROCKET_EMAIL --project-name gamanchi
-npx wrangler pages secret put SHIPROCKET_PASSWORD --project-name gamanchi
-npx wrangler pages secret put SHIPROCKET_PICKUP_LOCATION --project-name gamanchi
+npx wrangler secret put SHIPROCKET_EMAIL
+npx wrangler secret put SHIPROCKET_PASSWORD
+npx wrangler secret put SHIPROCKET_PICKUP_LOCATION
 # optional: SHIPROCKET_CHANNEL, defaults to Manual
 ```
 
@@ -95,11 +88,10 @@ npx wrangler pages secret put SHIPROCKET_PICKUP_LOCATION --project-name gamanchi
 1. Cloudflare dashboard → **Add a site** → `gamanchis.com` → **Free plan** →
    scan existing DNS records.
 2. Copy the two nameservers Cloudflare gives you. In GoDaddy →
-   **My Domains → DNS Management → Nameservers → Custom**, replace them with
+   **My Domains → DNS → Manage DNS records → Nameservers**, replace them with
    Cloudflare's and save. Activation can take up to 24 hours.
-3. Back in Cloudflare → your Pages project → **Custom domains** → add
-   `gamanchis.com` and `www.gamanchis.com`. Delete any old Shopify A record at
-   the root if Cloudflare flags a conflict.
+3. Back in Cloudflare → your `gamanchi` Worker → **Settings → Domains & Routes → Add → Custom domain** → add
+   `gamanchis.com` and `www.gamanchis.com`. Delete any old Shopify `www` CNAME record if present.
 4. Set SSL to **Full (Strict)**. Cloudflare issues the certificate.
 
 The admin panel is at `https://gamanchis.com/#/admin`.
