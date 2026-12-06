@@ -93,7 +93,6 @@ export function parseContent(raw: unknown): EditableContent | null {
       story: brand.story as string,
       email: brand.email as string,
       supportEmail: brand.supportEmail as string,
-      phone: brand.phone as string,
       instagramUrl: brand.instagramUrl as string,
       youtubeUrl: brand.youtubeUrl as string,
     },

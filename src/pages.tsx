@@ -197,7 +197,6 @@ export function SiteFooter() {
           <div>
             <h4>Reach Us</h4>
             <a href={`mailto:${content.brand.email}`}>{content.brand.email}</a>
-            <a href={`tel:${content.brand.phone.replace(/\s+/g, '')}`}>{content.brand.phone}</a>
             <a href={content.brand.instagramUrl} target="_blank" rel="noopener noreferrer">
               Instagram ↗
             </a>
@@ -559,12 +558,6 @@ export function ContactPage() {
             </a>
             <a className="info-text-link" href={`mailto:${content.brand.supportEmail}`}>
               {content.brand.supportEmail}
-            </a>
-          </div>
-          <div className="info-panel">
-            <h3>Phone</h3>
-            <a className="info-text-link" href={`tel:${content.brand.phone.replace(/\s+/g, '')}`}>
-              {content.brand.phone}
             </a>
           </div>
           <div className="info-panel">

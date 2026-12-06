@@ -1185,10 +1185,6 @@ export function SettingsView({
                 <input className={inputCls} value={draft.brand.tagline} onChange={(e) => setBrand('tagline', e.target.value)} />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#5e574c] mb-1">Phone</label>
-                <input className={inputCls} value={draft.brand.phone} onChange={(e) => setBrand('phone', e.target.value)} />
-              </div>
-              <div>
                 <label className="block text-xs font-medium text-[#5e574c] mb-1">Primary Email</label>
                 <input className={inputCls} value={draft.brand.email} onChange={(e) => setBrand('email', e.target.value)} />
               </div>
