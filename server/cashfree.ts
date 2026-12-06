@@ -136,6 +136,7 @@ export function quoteCheckout(
       discountCode = disc.code;
       if (disc.type === 'percentage') discountAmount = Math.round((subtotal * disc.value) / 100);
       else if (disc.type === 'fixed') discountAmount = Math.min(subtotal, disc.value);
+      discountAmount = Math.min(discountAmount, Math.max(0, subtotal - 1));
     }
   }
 

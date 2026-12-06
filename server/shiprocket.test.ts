@@ -14,7 +14,7 @@ test('createShipment logs in, posts the mapped order and returns tracking ids', 
     const body =
       String(url).endsWith('/auth/login')
         ? JSON.stringify({ token: 'jwt-token' })
-        : JSON.stringify({ shipment_id: 42, awb: 'SR123456', courier_name: 'Delhivery' });
+        : JSON.stringify({ shipment_id: 42, awb_code: 'SR123456', courier_name: 'Delhivery' });
     return new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } });
   }) as typeof fetch;
   try {
@@ -31,9 +31,15 @@ test('createShipment logs in, posts the mapped order and returns tracking ids', 
     assert.equal(headers.Authorization, 'Bearer jwt-token');
     const payload = JSON.parse(create.init.body as string) as Record<string, unknown>;
     assert.equal(payload.order_id, order.id);
-    assert.equal(payload.shipping_postcode, '400001');
-    assert.equal(payload.shipping_phone, '9876543210');
-    assert.equal(payload.channel, 'Manual');
+    assert.match(String(payload.order_date), /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+    assert.equal(payload.billing_customer_name, 'Ananya');
+    assert.equal(payload.billing_last_name, 'Deshmukh');
+    assert.equal(payload.billing_pincode, '400001');
+    assert.equal(payload.billing_phone, '9876543210');
+    assert.equal(payload.shipping_is_billing, true);
+    const items = payload.order_items as Array<Record<string, unknown>>;
+    assert.equal(items[0].units, order.items[0].qty);
+    assert.equal(items[0].selling_price, order.items[0].price);
     assert.equal(payload.payment_method, order.paymentMethod === 'COD' ? 'COD' : 'Prepaid');
   } finally {
     globalThis.fetch = originalFetch;
@@ -57,12 +63,17 @@ test('createShipment rejects bad addresses before calling Shiprocket', async () 
   }
 });
 
-test('createShipment surfaces a failed login without continuing', async () => {
-  globalThis.fetch = (async () => new Response('{}', { status: 401 })) as typeof fetch;
+test('createShipment surfaces detailed Shiprocket error messages', async () => {
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    if (String(url).endsWith('/auth/login')) {
+      return new Response(JSON.stringify({ token: 'jwt-token' }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ message: 'Invalid pickup location' }), { status: 422 });
+  }) as typeof fetch;
   try {
     await assert.rejects(
       createShipment(config, createDefaultAdminStore().orders[0], address),
-      /login failed \(401\)/,
+      /Invalid pickup location/,
     );
   } finally {
     globalThis.fetch = originalFetch;

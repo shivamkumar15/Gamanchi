@@ -40,6 +40,23 @@ test('quoteCheckout computes authoritative prices and applies active discounts',
   assert.equal(quote.discountCode, 'GLOW10');
   assert.equal(quote.discountAmount, 40);
   assert.equal(quote.total, 358);
+
+  state.discounts.push({
+    id: 'disc-test1',
+    code: 'TEST1RS',
+    description: '₹1 test checkout',
+    type: 'fixed',
+    value: 500,
+    minOrder: 0,
+    usageCount: 0,
+    usageLimit: 5,
+    active: true,
+    expiresAt: '2027-01-31',
+  });
+  const testQuote = quoteCheckout(state, [{ variantId: '47792332570864', qty: 1 }], 'test1rs');
+  assert.equal(testQuote.quote?.subtotal, 199);
+  assert.equal(testQuote.quote?.discountAmount, 198);
+  assert.equal(testQuote.quote?.total, 1);
 });
 
 test('parseCheckoutInput rejects invalid Indian phone numbers and PIN codes', () => {

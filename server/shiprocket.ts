@@ -28,16 +28,38 @@ const dimension = (value: unknown, fallback: number): number => {
   return Number.isFinite(number) && number > 0 && number <= 1000 ? number : fallback;
 };
 
+async function readApiError(response: Response, prefix: string): Promise<string> {
+  const payload = (await response.json().catch(() => null)) as {
+    message?: unknown;
+    errors?: unknown;
+  } | null;
+  const detail =
+    typeof payload?.message === 'string' && payload.message
+      ? payload.message
+      : payload?.errors
+        ? JSON.stringify(payload.errors)
+        : '';
+  return detail ? `${prefix} (${response.status}): ${detail}` : `${prefix} (${response.status}).`;
+}
+
 async function login(config: ShiprocketConfig): Promise<string> {
   const response = await fetch(`${API}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: config.email, password: config.password }),
   });
-  if (!response.ok) throw new Error(`Shiprocket login failed (${response.status}).`);
+  if (!response.ok) throw new Error(await readApiError(response, 'Shiprocket login failed'));
   const data = (await response.json()) as { token?: unknown };
   if (typeof data.token !== 'string' || !data.token) throw new Error('Shiprocket login returned no token.');
   return data.token;
+}
+
+function splitName(fullName: string): { first: string; last: string } {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  return {
+    first: parts[0] || 'Customer',
+    last: parts.slice(1).join(' ') || '.',
+  };
 }
 
 /** Creates an ad-hoc shipment and returns the identifiers to store on the order. */
@@ -54,65 +76,96 @@ export async function createShipment(
   if (!phone || !/^\d{10}$/.test(phone)) throw new Error('A valid 10-digit mobile number is required.');
 
   const token = await login(config);
-  const [year, month, day] = new Date().toISOString().slice(0, 10).split('-');
-  const payload = {
+  const { first, last } = splitName(order.customerName);
+  const orderDate = new Date(order.createdAt || Date.now()).toISOString().slice(0, 16).replace('T', ' ');
+  const itemsSubTotal = order.items.reduce((sum, item) => sum + item.price * item.qty, 0);
+
+  const payload: Record<string, unknown> = {
     order_id: order.id,
-    order_date: `${day}-${month}-${year}`,
+    order_date: orderDate,
     pickup_location: config.pickupLocation,
-    channel: config.channel || 'Manual',
-    customer_name: order.customerName,
+    billing_customer_name: first,
+    billing_last_name: last,
     billing_address: order.shippingAddress,
     billing_city: order.shippingCity,
+    billing_pincode: postcode,
     billing_state: state,
-    billing_postcode: postcode,
     billing_country: 'India',
-    billing_phone: phone,
     billing_email: order.customerEmail,
-    shipping_name: order.customerName,
-    shipping_address: order.shippingAddress,
-    shipping_city: order.shippingCity,
-    shipping_state: state,
-    shipping_postcode: postcode,
-    shipping_country: 'India',
-    shipping_phone: phone,
-    shipping_email: order.customerEmail,
-    sku: order.items[0]?.productId ?? 'GAMANCHI',
+    billing_phone: phone,
+    shipping_is_billing: true,
     order_items: order.items.map((item) => ({
-      sku: item.productId,
       name: item.name,
-      qty: item.qty,
-      unit_price: item.price,
+      sku: item.productId,
+      units: item.qty,
+      selling_price: item.price,
+      discount: 0,
+      tax: 0,
+      hsn: '',
     })),
     payment_method: order.paymentMethod === 'COD' ? 'COD' : 'Prepaid',
-    sub_total: order.subtotal,
+    sub_total: itemsSubTotal,
     total_discount: order.discountAmount,
-    total: order.total,
     length: dimension(input.length, 10),
     breadth: dimension(input.breadth, 10),
     height: dimension(input.height, 5),
     weight: dimension(input.weight, 0.5),
   };
 
+  if (config.channel && /^\d+$/.test(config.channel.trim())) {
+    payload.channel_id = Number(config.channel.trim());
+  }
+
   const response = await fetch(`${API}/orders/create/adhoc`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify(payload),
   });
-  if (!response.ok) throw new Error(`Shiprocket order creation failed (${response.status}).`);
+  if (!response.ok) throw new Error(await readApiError(response, 'Shiprocket order creation failed'));
   const data = (await response.json()) as {
     shipment_id?: unknown;
+    awb_code?: unknown;
     awb?: unknown;
     courier_name?: unknown;
   };
   if (data.shipment_id === undefined || data.shipment_id === null) {
     throw new Error('Shiprocket did not return a shipment ID.');
   }
-  const awb = typeof data.awb === 'string' ? data.awb : '';
+  const rawAwb = typeof data.awb_code === 'string' ? data.awb_code : typeof data.awb === 'string' ? data.awb : '';
   return {
     shipmentId: String(data.shipment_id),
-    awb,
+    awb: rawAwb,
     courier: typeof data.courier_name === 'string' ? data.courier_name : '',
-    trackingUrl: awb ? `https://shiprocket.co/tracking/${encodeURIComponent(awb)}` : '',
+    trackingUrl: rawAwb ? `https://shiprocket.co/tracking/${encodeURIComponent(rawAwb)}` : '',
     createdAt: new Date().toISOString(),
   };
+}
+
+/** Non-blocking Shiprocket sync run after a Cashfree payment is confirmed. */
+export async function syncOrderToShiprocket(
+  config: Partial<ShiprocketConfig>,
+  order: AdminOrder,
+  fallback?: { postcode?: string; state?: string; phone?: string },
+): Promise<void> {
+  if (order.shipment) return;
+  if (!config.email || !config.password || !config.pickupLocation) return;
+  const postcode = order.shippingPostcode ?? fallback?.postcode;
+  const state = order.shippingState ?? fallback?.state;
+  const phone = order.customerPhone ?? fallback?.phone;
+  if (!postcode || !state || !phone) return;
+  try {
+    order.shipment = await createShipment(
+      {
+        email: config.email,
+        password: config.password,
+        pickupLocation: config.pickupLocation,
+        channel: config.channel,
+      },
+      order,
+      { postcode, state, phone },
+    );
+    if (order.shipment.awb) order.status = 'Shipped';
+  } catch (err) {
+    console.error(`Auto-Shiprocket sync failed for #${order.id}:`, err);
+  }
 }

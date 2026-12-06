@@ -106,7 +106,7 @@ export function CheckoutPage() {
   const [error, setError] = useState('');
   const [confirmedOrder, setConfirmedOrder] = useState<AdminOrder | null>(null);
 
-  const payableTotal = Math.max(0, cartSubtotal - discountAmount);
+  const payableTotal = items.length > 0 ? Math.max(1, cartSubtotal - discountAmount) : 0;
 
   const verifyOrder = async (orderId: string) => {
     setVerifying(true);

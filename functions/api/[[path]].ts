@@ -24,7 +24,7 @@ import {
   type CashfreeConfig,
   type PendingCheckout,
 } from '../../server/cashfree';
-import { createShipment, type ShipInput } from '../../server/shiprocket';
+import { createShipment, syncOrderToShiprocket, type ShipInput } from '../../server/shiprocket';
 import type { AdminStoreState } from '../../src/lib/admin-types';
 import { DEFAULT_CONTENT } from '../../src/lib/editable-content';
 
@@ -256,6 +256,16 @@ async function handleCheckout(ctx: Context): Promise<Response | null> {
       const cfOrder = await fetchCashfreeOrder(cfg, orderId);
       if (cfOrder.orderStatus === 'PAID' && cfOrder.orderAmount >= pending.total) {
         const order = finalizePaidCheckout(state, pending);
+        await syncOrderToShiprocket(
+          {
+            email: env.SHIPROCKET_EMAIL,
+            password: env.SHIPROCKET_PASSWORD,
+            pickupLocation: env.SHIPROCKET_PICKUP_LOCATION,
+            channel: env.SHIPROCKET_CHANNEL,
+          },
+          order,
+          pending,
+        );
         await putJson(env, 'admin-store', state);
         await putJson(env, `checkout:${orderId}`, pending);
         return json({ ok: true, status: 'PAID', order });
@@ -294,7 +304,17 @@ async function handleCheckout(ctx: Context): Promise<Response | null> {
         const paymentId = payload?.data?.payment?.cf_payment_id
           ? String(payload.data.payment.cf_payment_id)
           : undefined;
-        finalizePaidCheckout(state, pending, paymentId);
+        const order = finalizePaidCheckout(state, pending, paymentId);
+        await syncOrderToShiprocket(
+          {
+            email: env.SHIPROCKET_EMAIL,
+            password: env.SHIPROCKET_PASSWORD,
+            pickupLocation: env.SHIPROCKET_PICKUP_LOCATION,
+            channel: env.SHIPROCKET_CHANNEL,
+          },
+          order,
+          pending,
+        );
         await putJson(env, 'admin-store', state);
         await putJson(env, `checkout:${orderId}`, pending);
       }

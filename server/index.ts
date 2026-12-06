@@ -24,7 +24,7 @@ import {
   verifyCashfreeWebhookSignature,
   type CashfreeConfig,
 } from './cashfree';
-import { createShipment, type ShipInput } from './shiprocket';
+import { createShipment, syncOrderToShiprocket, type ShipInput } from './shiprocket';
 import {
   loadAdminStore,
   loadCheckout,
@@ -562,6 +562,16 @@ app.post('/api/checkout/verify', async (req, res) => {
     const cfOrder = await fetchCashfreeOrder(cfg, orderId);
     if (cfOrder.orderStatus === 'PAID' && cfOrder.orderAmount >= pending.total) {
       const order = finalizePaidCheckout(state, pending);
+      await syncOrderToShiprocket(
+        {
+          email: process.env.SHIPROCKET_EMAIL,
+          password: process.env.SHIPROCKET_PASSWORD,
+          pickupLocation: process.env.SHIPROCKET_PICKUP_LOCATION,
+          channel: process.env.SHIPROCKET_CHANNEL,
+        },
+        order,
+        pending,
+      );
       saveAdminStore(state);
       saveCheckout(pending);
       res.json({ ok: true, status: 'PAID', order });
@@ -600,7 +610,17 @@ app.post('/api/checkout/webhook', async (req, res) => {
     if (pending && Number(payload.data?.order?.order_amount ?? 0) >= pending.total) {
       const state = loadAdminStore();
       const paymentId = payload.data?.payment?.cf_payment_id ? String(payload.data.payment.cf_payment_id) : undefined;
-      finalizePaidCheckout(state, pending, paymentId);
+      const order = finalizePaidCheckout(state, pending, paymentId);
+      await syncOrderToShiprocket(
+        {
+          email: process.env.SHIPROCKET_EMAIL,
+          password: process.env.SHIPROCKET_PASSWORD,
+          pickupLocation: process.env.SHIPROCKET_PICKUP_LOCATION,
+          channel: process.env.SHIPROCKET_CHANNEL,
+        },
+        order,
+        pending,
+      );
       saveAdminStore(state);
       saveCheckout(pending);
     }
