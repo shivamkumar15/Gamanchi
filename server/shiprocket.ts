@@ -62,6 +62,60 @@ function splitName(fullName: string): { first: string; last: string } {
   };
 }
 
+async function fetchPickupLocations(token: string): Promise<string[]> {
+  const response = await fetch(`${API}/settings/company/pickup`, {
+    method: 'GET',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) return [];
+  const json = (await response.json().catch(() => null)) as {
+    data?: { shipping_address?: Array<{ pickup_location?: unknown }> };
+  } | null;
+  if (!Array.isArray(json?.data?.shipping_address)) return [];
+  return json.data.shipping_address
+    .map((addr) => (typeof addr?.pickup_location === 'string' ? addr.pickup_location.trim() : ''))
+    .filter(Boolean);
+}
+
+interface AdhocResponse {
+  shipment_id?: unknown;
+  awb_code?: unknown;
+  awb?: unknown;
+  courier_name?: unknown;
+  message?: unknown;
+  errors?: unknown;
+  shipments?: Array<{ id?: unknown; awb?: unknown; courier?: unknown }>;
+  payload?: { shipment_id?: unknown; awb_code?: unknown; courier_name?: unknown };
+  data?: { shipping_address?: Array<{ pickup_location?: unknown }> };
+}
+
+async function postAdhocOrder(
+  token: string,
+  payload: Record<string, unknown>,
+): Promise<{ ok: boolean; status: number; data: AdhocResponse | null; errorText?: string }> {
+  const response = await fetch(`${API}/orders/create/adhoc`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload),
+  });
+  const data = (await response.json().catch(() => null)) as AdhocResponse | null;
+  if (!response.ok) {
+    const detail =
+      typeof data?.message === 'string' && data.message
+        ? data.message
+        : data?.errors
+          ? JSON.stringify(data.errors)
+          : '';
+    return {
+      ok: false,
+      status: response.status,
+      data,
+      errorText: detail ? `Shiprocket order creation failed (${response.status}): ${detail}` : `Shiprocket order creation failed (${response.status}).`,
+    };
+  }
+  return { ok: true, status: response.status, data };
+}
+
 /** Creates an ad-hoc shipment and returns the identifiers to store on the order. */
 export async function createShipment(
   config: ShiprocketConfig,
@@ -116,52 +170,57 @@ export async function createShipment(
     payload.channel_id = Number(config.channel.trim());
   }
 
-  const response = await fetch(`${API}/orders/create/adhoc`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify(payload),
-  });
-  if (!response.ok) throw new Error(await readApiError(response, 'Shiprocket order creation failed'));
-  const data = (await response.json()) as {
-    shipment_id?: unknown;
-    awb_code?: unknown;
-    awb?: unknown;
-    courier_name?: unknown;
-    message?: unknown;
-    errors?: unknown;
-    shipments?: Array<{ id?: unknown; awb?: unknown; courier?: unknown }>;
-    payload?: { shipment_id?: unknown; awb_code?: unknown; courier_name?: unknown };
-    data?: { shipping_address?: Array<{ pickup_location?: unknown }> };
-  };
-  const shipmentId =
-    data.shipment_id ?? data.shipments?.[0]?.id ?? data.payload?.shipment_id;
+  let res = await postAdhocOrder(token, payload);
+  let data = res.data;
+  let shipmentId = data?.shipment_id ?? data?.shipments?.[0]?.id ?? data?.payload?.shipment_id;
+
+  const wrongPickupMsg = `${res.errorText ?? ''} ${typeof data?.message === 'string' ? data.message : ''}`;
+  if ((!res.ok || shipmentId === undefined || shipmentId === null || shipmentId === '') && /pickup location/i.test(wrongPickupMsg)) {
+    const locations = await fetchPickupLocations(token);
+    if (locations.length === 0) {
+      throw new Error(`No pickup address found in Shiprocket (Settings -> Pickup Addresses). (${wrongPickupMsg.trim()})`);
+    }
+    const exactIgnoreCase = locations.find(
+      (loc) => loc.toLowerCase() === config.pickupLocation.trim().toLowerCase(),
+    );
+    const resolvedLocation = exactIgnoreCase ?? (locations.length === 1 ? locations[0] : null);
+    if (!resolvedLocation) {
+      throw new Error(`Wrong Pickup location entered. Valid Shiprocket nicknames: ${locations.join(', ')}`);
+    }
+    payload.pickup_location = resolvedLocation;
+    res = await postAdhocOrder(token, payload);
+    data = res.data;
+    shipmentId = data?.shipment_id ?? data?.shipments?.[0]?.id ?? data?.payload?.shipment_id;
+  }
+
+  if (!res.ok) throw new Error(res.errorText ?? `Shiprocket order creation failed (${res.status}).`);
   if (shipmentId === undefined || shipmentId === null || shipmentId === '') {
-    const locations = Array.isArray(data.data?.shipping_address)
+    const locations = Array.isArray(data?.data?.shipping_address)
       ? data.data.shipping_address
           .map((addr) => (typeof addr?.pickup_location === 'string' ? addr.pickup_location : ''))
           .filter(Boolean)
       : [];
     const hint = locations.length > 0 ? ` Valid pickup locations: ${locations.join(', ')}` : '';
     const detail =
-      typeof data.message === 'string' && data.message
+      typeof data?.message === 'string' && data.message
         ? `${data.message}${hint}`
-        : data.errors
+        : data?.errors
           ? JSON.stringify(data.errors)
           : `Shiprocket did not return a shipment ID (${JSON.stringify(data).slice(0, 220)}).`;
     throw new Error(detail);
   }
   const rawAwb =
-    typeof data.awb_code === 'string'
+    typeof data?.awb_code === 'string'
       ? data.awb_code
-      : typeof data.awb === 'string'
+      : typeof data?.awb === 'string'
         ? data.awb
-        : typeof data.payload?.awb_code === 'string'
+        : typeof data?.payload?.awb_code === 'string'
           ? data.payload.awb_code
           : '';
   const courier =
-    typeof data.courier_name === 'string'
+    typeof data?.courier_name === 'string'
       ? data.courier_name
-      : typeof data.payload?.courier_name === 'string'
+      : typeof data?.payload?.courier_name === 'string'
         ? data.payload.courier_name
         : '';
   return {

@@ -68,35 +68,68 @@ test('createShipment surfaces detailed Shiprocket error messages', async () => {
     if (String(url).endsWith('/auth/login')) {
       return new Response(JSON.stringify({ token: 'jwt-token' }), { status: 200 });
     }
-    return new Response(JSON.stringify({ message: 'Invalid pickup location' }), { status: 422 });
+    return new Response(JSON.stringify({ message: 'Duplicate order ID' }), { status: 422 });
   }) as typeof fetch;
   try {
     await assert.rejects(
       createShipment(config, createDefaultAdminStore().orders[0], address),
-      /Invalid pickup location/,
+      /Duplicate order ID/,
     );
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
-test('createShipment surfaces 200 OK Shiprocket validation errors with valid pickup locations', async () => {
-  globalThis.fetch = (async (url: string | URL | Request) => {
-    if (String(url).endsWith('/auth/login')) {
+test('createShipment auto-resolves single Shiprocket pickup location on mismatch and retries', async () => {
+  const seenPickups: string[] = [];
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url);
+    if (u.endsWith('/auth/login')) {
       return new Response(JSON.stringify({ token: 'jwt-token' }), { status: 200 });
     }
-    return new Response(
-      JSON.stringify({
-        message: 'Wrong Pickup location entered.',
-        data: { shipping_address: [{ pickup_location: 'HomeWarehouse' }] },
-      }),
-      { status: 200 },
-    );
+    if (u.endsWith('/settings/company/pickup')) {
+      return new Response(
+        JSON.stringify({ data: { shipping_address: [{ pickup_location: 'Home' }] } }),
+        { status: 200 },
+      );
+    }
+    const body = JSON.parse(String(init?.body ?? '{}')) as { pickup_location?: string };
+    seenPickups.push(body.pickup_location ?? '');
+    if (body.pickup_location !== 'Home') {
+      return new Response(JSON.stringify({ message: 'Wrong Pickup location entered.' }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ shipment_id: 99, awb_code: 'AWB99' }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const shipment = await createShipment(config, createDefaultAdminStore().orders[0], address);
+    assert.deepEqual(seenPickups, ['Warehouse', 'Home']);
+    assert.equal(shipment.shipmentId, '99');
+    assert.equal(shipment.awb, 'AWB99');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('createShipment lists valid pickup locations when multiple exist and none match', async () => {
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    const u = String(url);
+    if (u.endsWith('/auth/login')) {
+      return new Response(JSON.stringify({ token: 'jwt-token' }), { status: 200 });
+    }
+    if (u.endsWith('/settings/company/pickup')) {
+      return new Response(
+        JSON.stringify({
+          data: { shipping_address: [{ pickup_location: 'Home' }, { pickup_location: 'Office' }] },
+        }),
+        { status: 200 },
+      );
+    }
+    return new Response(JSON.stringify({ message: 'Wrong Pickup location entered.' }), { status: 200 });
   }) as typeof fetch;
   try {
     await assert.rejects(
       createShipment(config, createDefaultAdminStore().orders[0], address),
-      /Valid pickup locations: HomeWarehouse/,
+      /Valid Shiprocket nicknames: Home, Office/,
     );
   } finally {
     globalThis.fetch = originalFetch;
