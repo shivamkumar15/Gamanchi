@@ -256,7 +256,7 @@ function buildTwoSoapGroups(products: ShopProduct[]): GroupedSoap[] {
       title: 'Kesar Haldi',
       subtitle: 'Brightening · Warm Saffron',
       notes: 'Handcrafted with Kashmiri saffron, golden wild turmeric & nourishing botanical oils.',
-      image: EDITORIAL_IMAGES.cardOatHaldi,
+      image: EDITORIAL_IMAGES.kesarBox,
       variants: kesarVariants.length
         ? kesarVariants
         : [
@@ -265,7 +265,7 @@ function buildTwoSoapGroups(products: ShopProduct[]): GroupedSoap[] {
               title: 'KESAR HALDI GLOW | Pack of 1',
               price: 249,
               compareAt: 299,
-              image: EDITORIAL_IMAGES.cardOatHaldi,
+              image: EDITORIAL_IMAGES.kesarBox,
               available: true,
             },
           ],
@@ -275,7 +275,7 @@ function buildTwoSoapGroups(products: ShopProduct[]): GroupedSoap[] {
       title: 'Neem Calm',
       subtitle: 'Fresh · Tulsi & Neem',
       notes: 'Small-batch clarifying blend of cooling neem leaf & sacred tulsi for gentle daily balance.',
-      image: EDITORIAL_IMAGES.cardTulsiNeem,
+      image: EDITORIAL_IMAGES.neemBox,
       variants: neemVariants.length
         ? neemVariants
         : [
@@ -284,7 +284,7 @@ function buildTwoSoapGroups(products: ShopProduct[]): GroupedSoap[] {
               title: 'TULSI NEEM CALM | Pack of 1',
               price: 249,
               compareAt: 299,
-              image: EDITORIAL_IMAGES.cardTulsiNeem,
+              image: EDITORIAL_IMAGES.neemBox,
               available: true,
             },
           ],

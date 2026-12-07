@@ -1,7 +1,8 @@
 import heroKesar from '../assets/images/editorial/hero-kesar.jpg';
 import heroNeem from '../assets/images/editorial/hero-neem.jpg';
-import cardOatHaldi from '../assets/images/editorial/card-oat-haldi.jpg';
-import cardTulsiNeem from '../assets/images/editorial/card-tulsi-neem.jpg';
+import kesarBox from '../assets/images/editorial/kesar-haldi-glow-box.png';
+import neemBox from '../assets/images/editorial/tulsi-neem-calm-box.png';
+import duoBox from '../assets/images/editorial/duo-box.jpg';
 import storyCraft from '../assets/images/editorial/story-craft.jpg';
 import darkBotanicalBg from '../assets/images/editorial/dark-botanical-bg.jpg';
 import giftBox from '../assets/images/editorial/gift-box.jpg';
@@ -13,8 +14,9 @@ import scentWarm from '../assets/images/editorial/scent-warm.jpg';
 export const EDITORIAL_IMAGES = {
   heroKesar,
   heroNeem,
-  cardOatHaldi,
-  cardTulsiNeem,
+  kesarBox,
+  neemBox,
+  duoBox,
   storyCraft,
   darkBotanicalBg,
   giftBox,
@@ -92,8 +94,8 @@ export const ESSENTIAL_BARS: readonly EssentialBar[] = [
     pack: 'Pack of 1',
     price: 249,
     regularPrice: 299,
-    image: cardOatHaldi,
-    alt: 'Kesar Haldi handmade botanical soap bar with saffron threads and white jasmine',
+    image: kesarBox,
+    alt: 'Gamanchi\u2019s Kesar Haldi Glow natural soap box with saffron, turmeric and jasmine',
     scentKey: 'warm',
     notes: 'Warm Kashmiri saffron, golden wild turmeric & soothing botanical oils.',
   },
@@ -106,8 +108,8 @@ export const ESSENTIAL_BARS: readonly EssentialBar[] = [
     pack: 'Pack of 1',
     price: 249,
     regularPrice: 299,
-    image: cardTulsiNeem,
-    alt: 'Neem Calm sage-green herbal soap bar embossed with a botanical leaf',
+    image: neemBox,
+    alt: 'Gamanchi\u2019s Tulsi Neem Calm natural soap box with tulsi and neem leaves',
     scentKey: 'fresh',
     notes: 'Crisp crushed holy basil, cooling neem leaf & morning dew clarity.',
   },
@@ -136,8 +138,8 @@ export const BUNDLES: readonly BundleOffer[] = [
     pack: 'Pack of 2',
     price: 399,
     regularPrice: 498,
-    image: giftBox,
-    alt: 'Kesar Haldi and Neem Calm duo wrapped in kraft paper gift box',
+    image: duoBox,
+    alt: "Gamanchi's Kesar Haldi Glow and Tulsi Neem Calm soap boxes together",
     notes: 'Morning glow meets evening calm — both handcrafted bars curated together.',
   },
   {
@@ -148,8 +150,8 @@ export const BUNDLES: readonly BundleOffer[] = [
     pack: 'Pack of 3',
     price: 499,
     regularPrice: 747,
-    image: giftBox,
-    alt: 'Trial three-bar botanical soap bundle wrapped in kraft paper',
+    image: duoBox,
+    alt: "Trial 3-pack of Gamanchi's natural soap boxes",
     notes: 'Our best-loved introduction: three handcrafted bars at one easy price.',
     hero: true,
   },
@@ -161,8 +163,8 @@ export const BUNDLES: readonly BundleOffer[] = [
     pack: 'Pack of 4',
     price: 649,
     regularPrice: 996,
-    image: giftBox,
-    alt: 'Four-bar soap bundle with two of each signature soap',
+    image: duoBox,
+    alt: "4-pack of Gamanchi's Kesar Haldi Glow and Tulsi Neem Calm soap boxes",
     notes: 'Stock the shelf: two Kesar Haldi and two Neem Calm bars.',
   },
 ];

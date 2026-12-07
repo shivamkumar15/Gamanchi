@@ -714,7 +714,8 @@ body {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  padding: 10% 8%;
+  object-fit: contain;
   transition: transform 600ms var(--ease);
 }
 
@@ -1429,7 +1430,9 @@ body {
 .quiz-result-arch img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  padding: 10% 8%;
+  object-fit: contain;
+  background: var(--paper);
 }
 
 .quiz-result-copy h3 {
@@ -1563,7 +1566,9 @@ body {
 .search-result-card img {
   width: 56px;
   height: 68px;
-  object-fit: cover;
+  padding: 5px;
+  object-fit: contain;
+  background: var(--paper);
   border-radius: 999px 999px 8px 8px;
 }
 
@@ -1836,7 +1841,7 @@ body {
 .bundle-card img {
   display: block;
   width: 100%;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 1 / 1;
   object-fit: cover;
   border-radius: 14px;
 }
@@ -1897,7 +1902,8 @@ body {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  padding: 10% 8%;
+  object-fit: contain;
   transition: transform 550ms var(--ease);
 }
 
@@ -2275,7 +2281,8 @@ body {
 .cart-line-ph {
   width: 68px;
   height: 84px;
-  object-fit: cover;
+  padding: 6px;
+  object-fit: contain;
   border-radius: 999px 999px 10px 10px;
   background: var(--paper);
 }
