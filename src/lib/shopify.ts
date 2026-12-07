@@ -27,7 +27,7 @@ export const FALLBACK_CATALOG: readonly ShopProduct[] = [
   },
   {
     variantId: '47890000000002',
-    title: 'A-PACK | Pack of 4',
+    title: '4-PACK | Pack of 4',
     price: 649,
     compareAt: 996,
     image: '/src/assets/images/editorial/gift-box.jpg',
@@ -36,7 +36,7 @@ export const FALLBACK_CATALOG: readonly ShopProduct[] = [
   {
     variantId: '47792332570864',
     title: 'KESAR HALDI GLOW | Pack of 1',
-    price: 199,
+    price: 249,
     compareAt: 299,
     image: '/src/assets/images/editorial/card-oat-haldi.jpg',
     available: true,
@@ -52,7 +52,7 @@ export const FALLBACK_CATALOG: readonly ShopProduct[] = [
   {
     variantId: '47803195523312',
     title: 'TULSI NEEM CALM | Pack of 1',
-    price: 199,
+    price: 249,
     compareAt: 299,
     image: '/src/assets/images/editorial/card-tulsi-neem.jpg',
     available: true,

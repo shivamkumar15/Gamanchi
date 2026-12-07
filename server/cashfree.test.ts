@@ -36,10 +36,10 @@ test('quoteCheckout computes authoritative prices and applies active discounts',
   );
   assert.equal(error, undefined);
   assert.ok(quote);
-  assert.equal(quote.subtotal, 398);
+  assert.equal(quote.subtotal, 498);
   assert.equal(quote.discountCode, 'GLOW10');
-  assert.equal(quote.discountAmount, 40);
-  assert.equal(quote.total, 358);
+  assert.equal(quote.discountAmount, 50);
+  assert.equal(quote.total, 448);
 
   state.discounts.push({
     id: 'disc-test1',
@@ -54,8 +54,8 @@ test('quoteCheckout computes authoritative prices and applies active discounts',
     expiresAt: '2027-01-31',
   });
   const testQuote = quoteCheckout(state, [{ variantId: '47792332570864', qty: 1 }], 'test1rs');
-  assert.equal(testQuote.quote?.subtotal, 199);
-  assert.equal(testQuote.quote?.discountAmount, 198);
+  assert.equal(testQuote.quote?.subtotal, 249);
+  assert.equal(testQuote.quote?.discountAmount, 248);
   assert.equal(testQuote.quote?.total, 1);
 });
 
@@ -77,7 +77,7 @@ test('parseCheckoutInput rejects invalid Indian phone numbers and PIN codes', ()
   const ok = parseCheckoutInput(state, base);
   assert.ok(ok.pending);
   assert.match(ok.pending.cfOrderId, /^GAM_/);
-  assert.equal(ok.pending.total, 199);
+  assert.equal(ok.pending.total, 249);
 });
 
 test('bundle variants price at the advertised offers', () => {

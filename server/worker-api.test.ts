@@ -135,7 +135,7 @@ test('cashfree checkout creates order, verifies webhook, and finalizes idempoten
     }
     if (u.includes('/pg/orders/GAM_')) {
       return new Response(
-        JSON.stringify({ order_status: 'PAID', order_amount: 199 }),
+        JSON.stringify({ order_status: 'PAID', order_amount: 249 }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }
@@ -159,13 +159,13 @@ test('cashfree checkout creates order, verifies webhook, and finalizes idempoten
     assert.equal(createRes.status, 200);
     const created = (await createRes.json()) as { orderId: string; paymentSessionId: string; total: number };
     assert.equal(created.paymentSessionId, 'session_worker_1');
-    assert.equal(created.total, 199);
+    assert.equal(created.total, 249);
 
     const ts = '1733480100';
     const webhookBody = JSON.stringify({
       type: 'PAYMENT_SUCCESS_WEBHOOK',
       data: {
-        order: { order_id: created.orderId, order_amount: 199 },
+        order: { order_id: created.orderId, order_amount: 249 },
         payment: { payment_status: 'SUCCESS', cf_payment_id: 'cf_pay_999' },
       },
     });

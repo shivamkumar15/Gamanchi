@@ -241,7 +241,10 @@ interface GroupedSoap {
 
 function buildTwoSoapGroups(products: ShopProduct[]): GroupedSoap[] {
   const bundleIds = new Set(BUNDLES.map((bundle) => bundle.variantId));
-  const singles = products.filter((p) => !bundleIds.has(p.variantId));
+  // twin packs are retired in favour of the bundle offers
+  const singles = products.filter(
+    (p) => !bundleIds.has(p.variantId) && /PACK OF 1$/.test(p.title.toUpperCase()),
+  );
   const kesarVariants = singles.filter((p) => p.title.toUpperCase().includes('KESAR'));
   const neemVariants = singles.filter(
     (p) => p.title.toUpperCase().includes('NEEM') && !p.title.toUpperCase().includes('HALDI'),
@@ -260,7 +263,7 @@ function buildTwoSoapGroups(products: ShopProduct[]): GroupedSoap[] {
             {
               variantId: '47792332570864',
               title: 'KESAR HALDI GLOW | Pack of 1',
-              price: 199,
+              price: 249,
               compareAt: 299,
               image: EDITORIAL_IMAGES.cardOatHaldi,
               available: true,
@@ -435,7 +438,7 @@ export function ShopPage() {
       </h1>
       <p className="info-lead">
         We craft strictly two signature botanical soaps — golden Kesar Haldi and soothing Neem Calm.
-        Choose your bar, pick a single or twin pack, or save with the Trial 3-Pack.
+        Choose your bar, or save more with the Trial 3-Pack.
       </p>
 
       {failed ? (
