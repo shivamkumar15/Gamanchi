@@ -1,7 +1,8 @@
+import { BUNDLE_MIXES, bundleMixLabel } from './shopify';
 import heroKesar from '../assets/images/editorial/hero-kesar.jpg';
 import heroNeem from '../assets/images/editorial/hero-neem.jpg';
-import kesarBox from '../assets/images/editorial/kesar-haldi-glow-box.png';
-import neemBox from '../assets/images/editorial/tulsi-neem-calm-box.png';
+import soapKesar from '../assets/images/editorial/soap-kesar-haldi-glow.webp';
+import soapNeem from '../assets/images/editorial/soap-tulsi-neem-calm.webp';
 import duoBox from '../assets/images/editorial/duo-box.jpg';
 import storyCraft from '../assets/images/editorial/story-craft.jpg';
 import darkBotanicalBg from '../assets/images/editorial/dark-botanical-bg.jpg';
@@ -14,8 +15,8 @@ import scentWarm from '../assets/images/editorial/scent-warm.jpg';
 export const EDITORIAL_IMAGES = {
   heroKesar,
   heroNeem,
-  kesarBox,
-  neemBox,
+  soapKesar,
+  soapNeem,
   duoBox,
   storyCraft,
   darkBotanicalBg,
@@ -94,8 +95,8 @@ export const ESSENTIAL_BARS: readonly EssentialBar[] = [
     pack: 'Pack of 1',
     price: 249,
     regularPrice: 299,
-    image: kesarBox,
-    alt: 'Gamanchi\u2019s Kesar Haldi Glow natural soap box with saffron, turmeric and jasmine',
+    image: soapKesar,
+    alt: 'Gamanchi\u2019s Kesar Haldi Glow natural soap bar with saffron, turmeric and jasmine',
     scentKey: 'warm',
     notes: 'Warm Kashmiri saffron, golden wild turmeric & soothing botanical oils.',
   },
@@ -108,8 +109,8 @@ export const ESSENTIAL_BARS: readonly EssentialBar[] = [
     pack: 'Pack of 1',
     price: 249,
     regularPrice: 299,
-    image: neemBox,
-    alt: 'Gamanchi\u2019s Tulsi Neem Calm natural soap box with tulsi and neem leaves',
+    image: soapNeem,
+    alt: 'Gamanchi\u2019s Tulsi Neem Calm natural soap bar with tulsi and neem leaves',
     scentKey: 'fresh',
     notes: 'Crisp crushed holy basil, cooling neem leaf & morning dew clarity.',
   },
@@ -127,7 +128,16 @@ export interface BundleOffer {
   alt: string;
   notes: string;
   hero?: boolean;
+  mixes?: Array<{ variantId: string; label: string; kesar: number; neem: number }>;
 }
+
+const mixOptions = (pack: 3 | 4) =>
+  BUNDLE_MIXES.filter((mix) => mix.pack === pack).map((mix) => ({
+    variantId: mix.variantId,
+    label: bundleMixLabel(mix),
+    kesar: mix.kesar,
+    neem: mix.neem,
+  }));
 
 export const BUNDLES: readonly BundleOffer[] = [
   {
@@ -146,26 +156,28 @@ export const BUNDLES: readonly BundleOffer[] = [
     variantId: '47890000000001',
     name: 'Trial 3-Pack',
     title: 'Trial 3-Pack',
-    subtitle: 'Three signature bars · best value start',
+    subtitle: 'Pick any 3 bars · best value start',
     pack: 'Pack of 3',
     price: 499,
     regularPrice: 747,
     image: duoBox,
-    alt: "Trial 3-pack of Gamanchi's natural soap boxes",
-    notes: 'Our best-loved introduction: three handcrafted bars at one easy price.',
+    alt: "Trial 3-pack of Gamanchi's natural soaps",
+    notes: 'Our best-loved introduction: three handcrafted bars, your mix.',
     hero: true,
+    mixes: mixOptions(3),
   },
   {
     variantId: '47890000000002',
     name: '4-Pack',
     title: '4-Pack',
-    subtitle: 'Two of each · 4 bars',
+    subtitle: 'Pick any 4 bars · 2 of each shown',
     pack: 'Pack of 4',
     price: 649,
     regularPrice: 996,
     image: duoBox,
-    alt: "4-pack of Gamanchi's Kesar Haldi Glow and Tulsi Neem Calm soap boxes",
-    notes: 'Stock the shelf: two Kesar Haldi and two Neem Calm bars.',
+    alt: "4-pack of Gamanchi's Kesar Haldi Glow and Tulsi Neem Calm soaps",
+    notes: 'Stock the shelf: four bars, two of each by default.',
+    mixes: mixOptions(4),
   },
 ];
 

@@ -64,6 +64,7 @@ export interface AdminOrder {
   shippingAddress: string;
   items: OrderLineItem[];
   subtotal: number;
+  handlingFee?: number;
   discountCode: string | null;
   discountAmount: number;
   total: number;

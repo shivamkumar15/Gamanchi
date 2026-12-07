@@ -5,7 +5,7 @@ import { SearchOverlay } from './components/SearchOverlay';
 import { SoapQuizModal } from './components/SoapQuizModal';
 import { type IngredientId, type LabelId } from './lib/emberleaf-data';
 import { DEFAULT_CONTENT } from './lib/editable-content';
-import { BUNDLES, EDITORIAL_IMAGES } from './lib/editorial-data';
+import { BUNDLES, EDITORIAL_IMAGES, type BundleOffer } from './lib/editorial-data';
 import { useContent } from './lib/content';
 import { fetchCatalog, formatPrice, type ShopProduct } from './lib/shopify';
 
@@ -256,7 +256,7 @@ function buildTwoSoapGroups(products: ShopProduct[]): GroupedSoap[] {
       title: 'Kesar Haldi',
       subtitle: 'Brightening · Warm Saffron',
       notes: 'Handcrafted with Kashmiri saffron, golden wild turmeric & nourishing botanical oils.',
-      image: EDITORIAL_IMAGES.kesarBox,
+      image: EDITORIAL_IMAGES.soapKesar,
       variants: kesarVariants.length
         ? kesarVariants
         : [
@@ -265,7 +265,7 @@ function buildTwoSoapGroups(products: ShopProduct[]): GroupedSoap[] {
               title: 'KESAR HALDI GLOW | Pack of 1',
               price: 249,
               compareAt: 299,
-              image: EDITORIAL_IMAGES.kesarBox,
+              image: EDITORIAL_IMAGES.soapKesar,
               available: true,
             },
           ],
@@ -275,7 +275,7 @@ function buildTwoSoapGroups(products: ShopProduct[]): GroupedSoap[] {
       title: 'Neem Calm',
       subtitle: 'Fresh · Tulsi & Neem',
       notes: 'Small-batch clarifying blend of cooling neem leaf & sacred tulsi for gentle daily balance.',
-      image: EDITORIAL_IMAGES.neemBox,
+      image: EDITORIAL_IMAGES.soapNeem,
       variants: neemVariants.length
         ? neemVariants
         : [
@@ -284,7 +284,7 @@ function buildTwoSoapGroups(products: ShopProduct[]): GroupedSoap[] {
               title: 'TULSI NEEM CALM | Pack of 1',
               price: 249,
               compareAt: 299,
-              image: EDITORIAL_IMAGES.neemBox,
+              image: EDITORIAL_IMAGES.soapNeem,
               available: true,
             },
           ],
@@ -364,44 +364,76 @@ function TwoSoapShopCard({ soap }: { soap: GroupedSoap }) {
   );
 }
 
-export function BundleOffers() {
+function BundleCard({ bundle }: { bundle: BundleOffer }) {
   const { add } = useCart();
+  const [mixId, setMixId] = useState(bundle.mixes?.[0]?.variantId ?? bundle.variantId);
+  const selectedMix = bundle.mixes?.find((mix) => mix.variantId === mixId);
+  const preview = selectedMix
+    ? [
+        ...Array.from({ length: selectedMix.kesar }, () => EDITORIAL_IMAGES.soapKesar),
+        ...Array.from({ length: selectedMix.neem }, () => EDITORIAL_IMAGES.soapNeem),
+      ]
+    : null;
+
+  return (
+    <article className={`bundle-card${bundle.hero ? ' is-hero' : ''}`}>
+      {bundle.hero ? <span className="bundle-badge">MOST LOVED</span> : null}
+      {preview ? (
+        <div className="bundle-mix-preview" aria-hidden="true">
+          {preview.map((src, idx) => (
+            <img key={idx} src={src} alt="" loading="lazy" decoding="async" />
+          ))}
+        </div>
+      ) : (
+        <img src={bundle.image} alt={bundle.alt} loading="lazy" decoding="async" />
+      )}
+      <h3>{bundle.name}</h3>
+      <p>{bundle.subtitle}</p>
+      {bundle.mixes ? (
+        <label className="bundle-mix-select">
+          <span>CHOOSE YOUR MIX</span>
+          <select value={mixId} onChange={(event) => setMixId(event.target.value)}>
+            {bundle.mixes.map((mix) => (
+              <option key={mix.variantId} value={mix.variantId}>
+                {mix.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      <p className="bundle-price">
+        {formatPrice(bundle.price)} <s>{formatPrice(bundle.regularPrice)}</s>
+      </p>
+      <button
+        type="button"
+        className="pill-btn dark"
+        onClick={() =>
+          add({
+            variantId: selectedMix?.variantId ?? bundle.variantId,
+            title: `${bundle.title} | ${selectedMix?.label ?? bundle.pack}`,
+            price: bundle.price,
+            compareAt: bundle.regularPrice,
+            image: bundle.image,
+          })
+        }
+      >
+        ADD TO BAG
+      </button>
+    </article>
+  );
+}
+
+export function BundleOffers() {
   return (
     <section className="bundle-offers" aria-label="Bundle offers">
       <div className="bundle-offers-head">
         <p className="info-eyebrow">BUNDLE &amp; SAVE</p>
         <h2>More bars, better value</h2>
-        <p>Start with the Trial 3-Pack — our best-loved offer.</p>
+        <p>Start with the Trial 3-Pack — our best-loved offer. Choose any mix.</p>
       </div>
       <div className="bundle-grid">
         {BUNDLES.map((bundle) => (
-          <article
-            key={bundle.variantId}
-            className={`bundle-card${bundle.hero ? ' is-hero' : ''}`}
-          >
-            {bundle.hero ? <span className="bundle-badge">MOST LOVED</span> : null}
-            <img src={bundle.image} alt={bundle.alt} loading="lazy" decoding="async" />
-            <h3>{bundle.name}</h3>
-            <p>{bundle.subtitle}</p>
-            <p className="bundle-price">
-              {formatPrice(bundle.price)} <s>{formatPrice(bundle.regularPrice)}</s>
-            </p>
-            <button
-              type="button"
-              className="pill-btn dark"
-              onClick={() =>
-                add({
-                  variantId: bundle.variantId,
-                  title: `${bundle.title} | ${bundle.pack}`,
-                  price: bundle.price,
-                  compareAt: bundle.regularPrice,
-                  image: bundle.image,
-                })
-              }
-            >
-              ADD TO BAG
-            </button>
-          </article>
+          <BundleCard key={bundle.variantId} bundle={bundle} />
         ))}
       </div>
     </section>

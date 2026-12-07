@@ -435,6 +435,12 @@ export function OrderDetailModal({
               <span>Subtotal</span>
               <span>{formatINR(order.subtotal)}</span>
             </div>
+            {order.handlingFee ? (
+              <div className="flex justify-between">
+                <span>Handling and other</span>
+                <span>{formatINR(order.handlingFee)}</span>
+              </div>
+            ) : null}
             {order.discountAmount > 0 ? (
               <div className="flex justify-between text-[#3c6831]">
                 <span>Discount ({order.discountCode})</span>

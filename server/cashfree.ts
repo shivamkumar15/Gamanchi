@@ -1,6 +1,6 @@
 // Cashfree Payment Gateway v3 client & checkout finalization (Node & Cloudflare Workers compatible).
 import type { AdminOrder, AdminStoreState, OrderLineItem } from '../src/lib/admin-types';
-import { FALLBACK_CATALOG } from '../src/lib/shopify';
+import { BUNDLE_MIXES, FALLBACK_CATALOG, HANDLING_AND_OTHER_FEE } from '../src/lib/shopify';
 
 export type CashfreeMode = 'sandbox' | 'production';
 
@@ -27,6 +27,7 @@ export interface PendingCheckout {
   notes: string;
   items: CheckoutLineItem[];
   subtotal: number;
+  handlingFee: number;
   discountCode: string | null;
   discountAmount: number;
   total: number;
@@ -37,6 +38,7 @@ export interface PendingCheckout {
 export interface CheckoutQuote {
   items: CheckoutLineItem[];
   subtotal: number;
+  handlingFee: number;
   discountCode: string | null;
   discountAmount: number;
   total: number;
@@ -53,15 +55,15 @@ const VARIANT_STOCK_MAP: Record<string, StockDeduction[]> = {
     { productId: 'prod-kesar-haldi', units: 1 },
     { productId: 'prod-neem-calm', units: 1 },
   ],
-  // trial pack assumed as 2 Kesar + 1 Neem; update if the mix changes
-  '47890000000001': [
-    { productId: 'prod-kesar-haldi', units: 2 },
-    { productId: 'prod-neem-calm', units: 1 },
-  ],
-  '47890000000002': [
-    { productId: 'prod-kesar-haldi', units: 2 },
-    { productId: 'prod-neem-calm', units: 2 },
-  ],
+  ...Object.fromEntries(
+    BUNDLE_MIXES.map((mix) => [
+      mix.variantId,
+      [
+        ...(mix.kesar ? [{ productId: 'prod-kesar-haldi', units: mix.kesar }] : []),
+        ...(mix.neem ? [{ productId: 'prod-neem-calm', units: mix.neem }] : []),
+      ],
+    ]),
+  ),
   '47792332570864': [{ productId: 'prod-kesar-haldi', units: 1 }],
   '47792159326448': [{ productId: 'prod-kesar-haldi', units: 2 }],
   '47803195523312': [{ productId: 'prod-neem-calm', units: 1 }],
@@ -70,8 +72,12 @@ const VARIANT_STOCK_MAP: Record<string, StockDeduction[]> = {
 
 const VARIANT_SKU_MAP: Record<string, string> = {
   '47852481413360': 'GAM-COMBO-02',
-  '47890000000001': 'GAM-TRIAL-03',
-  '47890000000002': 'GAM-APACK-04',
+  ...Object.fromEntries(
+    BUNDLE_MIXES.map((mix) => [
+      mix.variantId,
+      `GAM-P0${mix.pack}-${mix.kesar}K${mix.neem}N`,
+    ]),
+  ),
   '47792332570864': 'GAM-KH-01',
   '47792159326448': 'GAM-KH-02',
   '47803195523312': 'GAM-NC-01',
@@ -151,8 +157,9 @@ export function quoteCheckout(
     }
   }
 
-  const total = Math.max(1, subtotal - discountAmount);
-  return { quote: { items, subtotal, discountCode, discountAmount, total, discountError } };
+  const handlingFee = HANDLING_AND_OTHER_FEE;
+  const total = Math.max(1, subtotal - discountAmount + handlingFee);
+  return { quote: { items, subtotal, handlingFee, discountCode, discountAmount, total, discountError } };
 }
 
 function generateOrderId(): string {
@@ -212,6 +219,7 @@ export function parseCheckoutInput(
       notes: optStr(body.notes, 400),
       items: quote.items,
       subtotal: quote.subtotal,
+      handlingFee: quote.handlingFee,
       discountCode: quote.discountCode,
       discountAmount: quote.discountAmount,
       total: quote.total,
@@ -431,6 +439,7 @@ export function finalizePaidCheckout(
       image,
     })),
     subtotal: pending.subtotal,
+    handlingFee: pending.handlingFee,
     discountCode: pending.discountCode,
     discountAmount: pending.discountAmount,
     total: pending.total,

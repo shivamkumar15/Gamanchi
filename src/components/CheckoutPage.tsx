@@ -2,7 +2,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { ArrowRight, CheckCircle2, Lock, ShieldCheck } from 'lucide-react';
 import { useCart } from '../Cart';
 import type { AdminOrder } from '../lib/admin-types';
-import { formatPrice } from '../lib/shopify';
+import { formatPrice, HANDLING_AND_OTHER_FEE } from '../lib/shopify';
 import { PageShell } from '../pages';
 
 declare global {
@@ -98,6 +98,7 @@ export function CheckoutPage() {
   const [promoInput, setPromoInput] = useState('');
   const [appliedCode, setAppliedCode] = useState<string | null>(null);
   const [discountAmount, setDiscountAmount] = useState(0);
+  const [handlingFee, setHandlingFee] = useState(HANDLING_AND_OTHER_FEE);
   const [promoMessage, setPromoMessage] = useState('');
   const [promoError, setPromoError] = useState('');
 
@@ -106,7 +107,8 @@ export function CheckoutPage() {
   const [error, setError] = useState('');
   const [confirmedOrder, setConfirmedOrder] = useState<AdminOrder | null>(null);
 
-  const payableTotal = items.length > 0 ? Math.max(1, cartSubtotal - discountAmount) : 0;
+  const activeHandlingFee = items.length > 0 ? handlingFee : 0;
+  const payableTotal = items.length > 0 ? Math.max(1, cartSubtotal - discountAmount + activeHandlingFee) : 0;
 
   const verifyOrder = async (orderId: string) => {
     setVerifying(true);
@@ -170,12 +172,14 @@ export function CheckoutPage() {
         }),
       });
       const data = (await res.json()) as {
+        handlingFee?: number;
         discountCode?: string | null;
         discountAmount?: number;
         discountError?: string;
         error?: string;
       };
       if (!res.ok) throw new Error(data.error ?? 'Could not validate code.');
+      if (typeof data.handlingFee === 'number') setHandlingFee(data.handlingFee);
       if (data.discountError) {
         setAppliedCode(null);
         setDiscountAmount(0);
@@ -506,6 +510,10 @@ export function CheckoutPage() {
             <div>
               <span>Subtotal</span>
               <span>{formatPrice(cartSubtotal)}</span>
+            </div>
+            <div>
+              <span>Handling and other</span>
+              <span>{formatPrice(activeHandlingFee)}</span>
             </div>
             {discountAmount > 0 ? (
               <div className="checkout-discount-row">
