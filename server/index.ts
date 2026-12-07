@@ -26,6 +26,11 @@ import {
 } from './cashfree';
 import { createShipment, syncOrderToShiprocket, type ShipInput } from './shiprocket';
 import {
+  getShiprocketCollections,
+  getShiprocketProducts,
+  parseCatalogPagination,
+} from './shiprocket-catalog';
+import {
   loadAdminStore,
   loadCheckout,
   loadContent,
@@ -481,6 +486,57 @@ app.get('/api/catalog', async (_req, res) => {
   } finally {
     clearTimeout(timer);
   }
+});
+
+function resolveExpressOrigin(req: Request): string {
+  const forwardedHost = req.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const forwardedProto = req.get('x-forwarded-proto')?.split(',')[0]?.trim();
+  if (forwardedHost) {
+    return `${forwardedProto || req.protocol}://${forwardedHost}`;
+  }
+  const host = req.get('host');
+  return host ? `${req.protocol}://${host}` : '';
+}
+
+function parseExpressPagination(req: Request): { page: number; limit: number } {
+  const params = new URLSearchParams();
+  if (typeof req.query.page === 'string') params.set('page', req.query.page);
+  if (typeof req.query.limit === 'string') params.set('limit', req.query.limit);
+  return parseCatalogPagination(params);
+}
+
+app.get('/api/shiprocket/products', (req, res) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  const state = loadAdminStore();
+  const { page, limit } = parseExpressPagination(req);
+  const collectionId = typeof req.query.collection_id === 'string' ? req.query.collection_id : null;
+  res.json(getShiprocketProducts(state, resolveExpressOrigin(req), { page, limit, collectionId }));
+});
+
+app.get(['/api/shiprocket/collection-products', '/api/shiprocket/products-by-collection'], (req, res) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  const collectionId = typeof req.query.collection_id === 'string' ? req.query.collection_id.trim() : '';
+  if (!collectionId) {
+    res.status(400).json({ error: 'collection_id query parameter is required.' });
+    return;
+  }
+  const state = loadAdminStore();
+  const { page, limit } = parseExpressPagination(req);
+  res.json(getShiprocketProducts(state, resolveExpressOrigin(req), { page, limit, collectionId }));
+});
+
+app.get('/api/shiprocket/collections', (req, res) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  const state = loadAdminStore();
+  const { page, limit } = parseExpressPagination(req);
+  res.json(getShiprocketCollections(state, resolveExpressOrigin(req), { page, limit }));
+});
+
+app.get('/api/shiprocket/collections/:id/products', (req, res) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  const state = loadAdminStore();
+  const { page, limit } = parseExpressPagination(req);
+  res.json(getShiprocketProducts(state, resolveExpressOrigin(req), { page, limit, collectionId: req.params.id }));
 });
 
 function getCashfreeConfig(): CashfreeConfig | null {

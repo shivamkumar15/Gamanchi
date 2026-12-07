@@ -25,6 +25,11 @@ import {
   type PendingCheckout,
 } from '../../server/cashfree';
 import { createShipment, syncOrderToShiprocket, type ShipInput } from '../../server/shiprocket';
+import {
+  getShiprocketCollections,
+  getShiprocketProducts,
+  parseCatalogPagination,
+} from '../../server/shiprocket-catalog';
 import type { AdminStoreState } from '../../src/lib/admin-types';
 import { DEFAULT_CONTENT } from '../../src/lib/editable-content';
 
@@ -325,10 +330,71 @@ async function handleCheckout(ctx: Context): Promise<Response | null> {
   return null;
 }
 
+const publicJson = (data: unknown, status = 200): Response =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      'Access-Control-Allow-Origin': '*',
+    },
+  });
+
+function resolveRequestOrigin(request: Request): string {
+  const url = new URL(request.url);
+  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
+  if (forwardedHost) {
+    return `${forwardedProto || url.protocol.replace(':', '')}://${forwardedHost}`;
+  }
+  return url.origin;
+}
+
+async function handleShiprocketCatalog(ctx: Context): Promise<Response | null> {
+  const { request, env, parts } = ctx;
+  if (request.method !== 'GET') return null;
+
+  const [, second, third, fourth] = parts;
+  const url = new URL(request.url);
+  const { page, limit } = parseCatalogPagination(url.searchParams);
+  const origin = resolveRequestOrigin(request);
+
+  if (second === 'products' && !third) {
+    const state = normalizeAdminStore(await getJson(env, 'admin-store'));
+    const collectionId = url.searchParams.get('collection_id');
+    return publicJson(getShiprocketProducts(state, origin, { page, limit, collectionId }));
+  }
+
+  if ((second === 'collection-products' || second === 'products-by-collection') && !third) {
+    const collectionId = url.searchParams.get('collection_id')?.trim();
+    if (!collectionId) {
+      return publicJson({ error: 'collection_id query parameter is required.' }, 400);
+    }
+    const state = normalizeAdminStore(await getJson(env, 'admin-store'));
+    return publicJson(getShiprocketProducts(state, origin, { page, limit, collectionId }));
+  }
+
+  if (second === 'collections' && !third) {
+    const state = normalizeAdminStore(await getJson(env, 'admin-store'));
+    return publicJson(getShiprocketCollections(state, origin, { page, limit }));
+  }
+
+  if (second === 'collections' && third && fourth === 'products') {
+    const state = normalizeAdminStore(await getJson(env, 'admin-store'));
+    return publicJson(getShiprocketProducts(state, origin, { page, limit, collectionId: third }));
+  }
+
+  return null;
+}
+
 async function route(ctx: Context): Promise<Response> {
   const { request, env, parts } = ctx;
   const method = request.method;
   const [head, second, id] = parts;
+
+  if (head === 'shiprocket') {
+    const res = await handleShiprocketCatalog(ctx);
+    if (res) return res;
+  }
 
   if (head === 'checkout') {
     const res = await handleCheckout(ctx);
