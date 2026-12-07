@@ -113,7 +113,7 @@ export function createDefaultAdminStore(): AdminStoreState {
         address: 'D-27 Defence Colony, New Delhi 110024',
         segment: 'Repeat',
         ordersCount: 3,
-        totalSpent: 2747,
+        totalSpent: 897,
         favoriteScent: 'Fresh Tulsi & Neem',
         notes: '',
         joinedAt: '2026-08-19',

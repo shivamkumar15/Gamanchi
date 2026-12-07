@@ -102,7 +102,7 @@ export function PageNav({
               Our Story
             </a>
             <button type="button" className="nav-link-btn" onClick={handleGiftSets}>
-              Gift Sets
+              Combo Packs
             </button>
             <a
               href="#/contact"
@@ -147,7 +147,7 @@ export function PageNav({
               Our Story
             </a>
             <button type="button" onClick={handleGiftSets}>
-              Gift Sets
+              Combo Packs
             </button>
             <a href="#/contact" onClick={() => setMenuOpen(false)}>
               Contact

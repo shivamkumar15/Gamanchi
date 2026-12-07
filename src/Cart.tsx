@@ -14,6 +14,7 @@ import {
   cartTotal,
   loadCart,
   removeItem,
+  repriceItems,
   saveCart,
   setQty,
   type CartItem,
@@ -36,7 +37,7 @@ interface CartApi {
 const CartContext = createContext<CartApi | null>(null);
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>(loadCart);
+  const [items, setItems] = useState<CartItem[]>(() => repriceItems(loadCart()));
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {

@@ -4,6 +4,7 @@ import heroNeem from '../assets/images/editorial/hero-neem.jpg';
 import soapKesar from '../assets/images/editorial/soap-kesar-haldi-glow.webp';
 import soapNeem from '../assets/images/editorial/soap-tulsi-neem-calm.webp';
 import duoBox from '../assets/images/editorial/duo-box.jpg';
+import duoGlow from '../assets/images/editorial/duo-glow.webp';
 import storyCraft from '../assets/images/editorial/story-craft.jpg';
 import darkBotanicalBg from '../assets/images/editorial/dark-botanical-bg.jpg';
 import giftBox from '../assets/images/editorial/gift-box.jpg';
@@ -18,6 +19,7 @@ export const EDITORIAL_IMAGES = {
   soapKesar,
   soapNeem,
   duoBox,
+  duoGlow,
   storyCraft,
   darkBotanicalBg,
   giftBox,
@@ -147,9 +149,9 @@ export const BUNDLES: readonly BundleOffer[] = [
     subtitle: 'One of each · 2 bars',
     pack: 'Pack of 2',
     price: 399,
-    regularPrice: 498,
-    image: duoBox,
-    alt: "Gamanchi's Kesar Haldi Glow and Tulsi Neem Calm soap boxes together",
+    regularPrice: 598,
+    image: duoGlow,
+    alt: "Gamanchi's Tulsi Neem Calm and Kesar Haldi Glow natural soaps together",
     notes: 'Morning glow meets evening calm — both handcrafted bars curated together.',
   },
   {
@@ -159,7 +161,7 @@ export const BUNDLES: readonly BundleOffer[] = [
     subtitle: 'Pick any 3 bars · best value start',
     pack: 'Pack of 3',
     price: 499,
-    regularPrice: 747,
+    regularPrice: 897,
     image: duoBox,
     alt: "Trial 3-pack of Gamanchi's natural soaps",
     notes: 'Our best-loved introduction: three handcrafted bars, your mix.',
@@ -173,7 +175,7 @@ export const BUNDLES: readonly BundleOffer[] = [
     subtitle: 'Pick any 4 bars · 2 of each shown',
     pack: 'Pack of 4',
     price: 649,
-    regularPrice: 996,
+    regularPrice: 1196,
     image: duoBox,
     alt: "4-pack of Gamanchi's Kesar Haldi Glow and Tulsi Neem Calm soaps",
     notes: 'Stock the shelf: four bars, two of each by default.',

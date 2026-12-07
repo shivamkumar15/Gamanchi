@@ -35,8 +35,8 @@ export function bundleMixLabel(mix: BundleMix): string {
 }
 
 const PACK_PRICING = {
-  3: { price: 499, compareAt: 747 },
-  4: { price: 649, compareAt: 996 },
+  3: { price: 499, compareAt: 897 },
+  4: { price: 649, compareAt: 1196 },
 } as const;
 
 export const FALLBACK_CATALOG: readonly ShopProduct[] = [
@@ -44,7 +44,7 @@ export const FALLBACK_CATALOG: readonly ShopProduct[] = [
     variantId: '47852481413360',
     title: 'KESAR HALDI & NEEM CALM DUO | Pack of 2',
     price: 399,
-    compareAt: 498,
+    compareAt: 598,
     image: '/src/assets/images/editorial/gift-box.jpg',
     available: true,
   },

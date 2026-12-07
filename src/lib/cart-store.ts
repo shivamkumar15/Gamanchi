@@ -1,3 +1,5 @@
+import { FALLBACK_CATALOG } from './shopify';
+
 export interface CartItem {
   variantId: string;
   title: string;
@@ -83,6 +85,14 @@ export function parseCart(raw: string | null): CartItem[] {
     items.push({ variantId, title, price, compareAt, image: safeImage(value.image), qty });
   }
   return items;
+}
+
+/** Saved carts keep old prices, so refresh known variants to the current catalog. */
+export function repriceItems(items: CartItem[]): CartItem[] {
+  return items.map((item) => {
+    const product = FALLBACK_CATALOG.find((p) => p.variantId === item.variantId);
+    return product ? { ...item, price: product.price, compareAt: product.compareAt } : item;
+  });
 }
 
 export function loadCart(): CartItem[] {

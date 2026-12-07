@@ -6,6 +6,7 @@ import {
   cartTotal,
   parseCart,
   removeItem,
+  repriceItems,
   setQty,
   type CartItem,
 } from './cart-store';
@@ -36,6 +37,12 @@ test('count and total follow quantities', () => {
   const items = addItem(addItem([], soap), soap, 2);
   assert.equal(cartCount(items), 3);
   assert.equal(cartTotal(items), 597);
+});
+
+test('stored carts reprice to the current catalog', () => {
+  const [item] = repriceItems([{ ...soap, qty: 1 }]);
+  assert.equal(item.price, 249);
+  assert.equal(item.compareAt, 299);
 });
 
 test('stored carts drop malformed or tampered entries', () => {
