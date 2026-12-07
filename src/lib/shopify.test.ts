@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { FALLBACK_CATALOG, fetchCatalog, formatPrice } from './shopify';
 
 test('prices render in the store currency', () => {
-  assert.equal(formatPrice(199), 'Rs. 199');
+  assert.equal(formatPrice(249), 'Rs. 249');
   assert.equal(formatPrice(1250), 'Rs. 1,250');
 });
 

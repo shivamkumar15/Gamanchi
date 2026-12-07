@@ -128,7 +128,7 @@ export function createDefaultAdminStore(): AdminStoreState {
         address: '19 Boat Club Road, RA Puram, Chennai 600028',
         segment: 'New',
         ordersCount: 1,
-        totalSpent: 1199,
+        totalSpent: 1,
         favoriteScent: 'Fresh Tulsi & Neem',
         notes: 'First-time quiz buyer.',
         joinedAt: '2026-12-01',

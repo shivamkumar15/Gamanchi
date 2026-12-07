@@ -27,7 +27,7 @@ test('invalid values are rejected before they can be saved', () => {
   assert.equal(parseContent(negativePrice), null);
 
   const stringPrice = clone();
-  stringPrice.soaps.soap_r.price = '199';
+  stringPrice.soaps.soap_r.price = '';
   assert.equal(parseContent(stringPrice), null);
 
   const emptyLabel = clone();

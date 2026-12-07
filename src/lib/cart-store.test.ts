@@ -14,7 +14,7 @@ import {
 const soap: Omit<CartItem, 'qty'> = {
   variantId: '47792332570864',
   title: 'KESAR HALDI GLOW | Pack of 1',
-  price: 199,
+  price: 249,
   compareAt: 299,
   image: '/src/assets/images/soap_haldi_bar_3d_1795627426027.jpg',
 };

@@ -158,7 +158,7 @@ export function LotusOrbitEmblem() {
           opacity="0.75"
         />
         <path
-          d="M198 92L199.3 95.7L203 97L199.3 98.3L198 102L196.7 98.3L193 97L196.7 95.7Z"
+          d="M198 92L.3 95.7L203 97L.3 98.3L198 102L196.7 98.3L193 97L196.7 95.7Z"
           fill="currentColor"
           opacity="0.6"
         />
