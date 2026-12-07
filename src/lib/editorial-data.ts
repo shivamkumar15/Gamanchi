@@ -104,7 +104,7 @@ export const ESSENTIAL_BARS: readonly EssentialBar[] = [
     title: 'Neem Calm',
     subtitle: 'Fresh · Botanical',
     pack: 'Pack of 1',
-    price: 199,
+    price: 249,
     regularPrice: 299,
     image: cardTulsiNeem,
     alt: 'Neem Calm sage-green herbal soap bar embossed with a botanical leaf',

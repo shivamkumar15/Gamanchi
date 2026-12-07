@@ -279,7 +279,7 @@ function buildTwoSoapGroups(products: ShopProduct[]): GroupedSoap[] {
             {
               variantId: '47803195523312',
               title: 'TULSI NEEM CALM | Pack of 1',
-              price: 199,
+              price: 249,
               compareAt: 299,
               image: EDITORIAL_IMAGES.cardTulsiNeem,
               available: true,
