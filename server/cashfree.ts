@@ -53,6 +53,15 @@ const VARIANT_STOCK_MAP: Record<string, StockDeduction[]> = {
     { productId: 'prod-kesar-haldi', units: 1 },
     { productId: 'prod-neem-calm', units: 1 },
   ],
+  // trial pack assumed as 2 Kesar + 1 Neem; update if the mix changes
+  '47890000000001': [
+    { productId: 'prod-kesar-haldi', units: 2 },
+    { productId: 'prod-neem-calm', units: 1 },
+  ],
+  '47890000000002': [
+    { productId: 'prod-kesar-haldi', units: 2 },
+    { productId: 'prod-neem-calm', units: 2 },
+  ],
   '47792332570864': [{ productId: 'prod-kesar-haldi', units: 1 }],
   '47792159326448': [{ productId: 'prod-kesar-haldi', units: 2 }],
   '47803195523312': [{ productId: 'prod-neem-calm', units: 1 }],
@@ -61,6 +70,8 @@ const VARIANT_STOCK_MAP: Record<string, StockDeduction[]> = {
 
 const VARIANT_SKU_MAP: Record<string, string> = {
   '47852481413360': 'GAM-COMBO-02',
+  '47890000000001': 'GAM-TRIAL-03',
+  '47890000000002': 'GAM-APACK-04',
   '47792332570864': 'GAM-KH-01',
   '47792159326448': 'GAM-KH-02',
   '47803195523312': 'GAM-NC-01',

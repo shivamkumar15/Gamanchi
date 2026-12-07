@@ -11,9 +11,25 @@ export interface ShopProduct {
 export const FALLBACK_CATALOG: readonly ShopProduct[] = [
   {
     variantId: '47852481413360',
-    title: 'KESAR HALDI & NEEM CALM COMBO | Pack of 2',
-    price: 349,
-    compareAt: 600,
+    title: 'KESAR HALDI & NEEM CALM DUO | Pack of 2',
+    price: 399,
+    compareAt: 498,
+    image: '/src/assets/images/editorial/gift-box.jpg',
+    available: true,
+  },
+  {
+    variantId: '47890000000001',
+    title: 'TRIAL 3-PACK | Pack of 3',
+    price: 499,
+    compareAt: 747,
+    image: '/src/assets/images/editorial/gift-box.jpg',
+    available: true,
+  },
+  {
+    variantId: '47890000000002',
+    title: 'A-PACK | Pack of 4',
+    price: 649,
+    compareAt: 996,
     image: '/src/assets/images/editorial/gift-box.jpg',
     available: true,
   },

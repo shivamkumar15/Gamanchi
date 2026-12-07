@@ -18,7 +18,7 @@ import {
   type ScentNode,
 } from './lib/editorial-data';
 import { formatPrice } from './lib/shopify';
-import { PageNav, SiteFooter } from './pages';
+import { BundleOffers, PageNav, SiteFooter } from './pages';
 
 export default function App() {
   const { add } = useCart();
@@ -307,6 +307,7 @@ export default function App() {
           <div className="gift-banner-copy">
             <h2>Gift the goodness</h2>
             <p>Beautifully packaged. Thoughtfully curated.</p>
+            <p>Trial 3-Pack — three signature bars, one easy price.</p>
           </div>
           <div className="gift-banner-action">
             <a href="#/shop" className="pill-btn light">
@@ -315,6 +316,7 @@ export default function App() {
           </div>
           <CornerBotanicalSprig className="gift-banner-sprig" />
         </div>
+        <BundleOffers />
       </section>
 
       <SiteFooter />

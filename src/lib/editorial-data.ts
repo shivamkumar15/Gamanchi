@@ -113,17 +113,61 @@ export const ESSENTIAL_BARS: readonly EssentialBar[] = [
   },
 ];
 
-export const COMBO_OFFER = {
-  variantId: '47852481413360',
-  title: 'Kesar Haldi & Neem Calm Duo',
-  subtitle: 'Both Signature Bars · Pack of 2',
-  pack: 'Pack of 2',
-  price: 349,
-  regularPrice: 600,
-  image: giftBox,
-  alt: 'Kesar Haldi and Neem Calm duo wrapped in kraft paper gift box',
-  notes: 'Morning glow meets evening calm — both handcrafted bars curated together.',
-} as const;
+export interface BundleOffer {
+  variantId: string;
+  name: string;
+  title: string;
+  subtitle: string;
+  pack: string;
+  price: number;
+  regularPrice: number;
+  image: string;
+  alt: string;
+  notes: string;
+  hero?: boolean;
+}
+
+export const BUNDLES: readonly BundleOffer[] = [
+  {
+    variantId: '47852481413360',
+    name: 'The Duo',
+    title: 'Kesar Haldi & Neem Calm Duo',
+    subtitle: 'One of each · 2 bars',
+    pack: 'Pack of 2',
+    price: 399,
+    regularPrice: 498,
+    image: giftBox,
+    alt: 'Kesar Haldi and Neem Calm duo wrapped in kraft paper gift box',
+    notes: 'Morning glow meets evening calm — both handcrafted bars curated together.',
+  },
+  {
+    variantId: '47890000000001',
+    name: 'Trial 3-Pack',
+    title: 'Trial 3-Pack',
+    subtitle: 'Three signature bars · best value start',
+    pack: 'Pack of 3',
+    price: 499,
+    regularPrice: 747,
+    image: giftBox,
+    alt: 'Trial three-bar botanical soap bundle wrapped in kraft paper',
+    notes: 'Our best-loved introduction: three handcrafted bars at one easy price.',
+    hero: true,
+  },
+  {
+    variantId: '47890000000002',
+    name: 'A-Pack',
+    title: 'A-Pack',
+    subtitle: 'Two of each · 4 bars',
+    pack: 'Pack of 4',
+    price: 649,
+    regularPrice: 996,
+    image: giftBox,
+    alt: 'Four-bar soap bundle with two of each signature soap',
+    notes: 'Stock the shelf: two Kesar Haldi and two Neem Calm bars.',
+  },
+];
+
+export const COMBO_OFFER = BUNDLES[0];
 
 export interface ScentNode {
   key: 'fresh' | 'floral' | 'woody' | 'warm';

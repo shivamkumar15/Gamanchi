@@ -80,6 +80,16 @@ test('parseCheckoutInput rejects invalid Indian phone numbers and PIN codes', ()
   assert.equal(ok.pending.total, 199);
 });
 
+test('bundle variants price at the advertised offers', () => {
+  const state = createDefaultAdminStore();
+  const { quote } = quoteCheckout(state, [
+    { variantId: '47852481413360', qty: 1 },
+    { variantId: '47890000000001', qty: 1 },
+    { variantId: '47890000000002', qty: 1 },
+  ]);
+  assert.equal(quote?.total, 399 + 499 + 649);
+});
+
 test('createCashfreeOrder sends order payload and returns payment_session_id', async () => {
   const state = createDefaultAdminStore();
   const { pending } = parseCheckoutInput(state, {
@@ -112,7 +122,7 @@ test('createCashfreeOrder sends order payload and returns payment_session_id', a
       'https://gamanchis.com',
     );
     assert.equal(capturedUrl, 'https://sandbox.cashfree.com/pg/orders');
-    assert.equal(capturedBody.order_amount, 349);
+    assert.equal(capturedBody.order_amount, 399);
     assert.equal(res.paymentSessionId, 'session_abc123');
   } finally {
     globalThis.fetch = originalFetch;

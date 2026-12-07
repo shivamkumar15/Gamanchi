@@ -5,7 +5,7 @@ import { SearchOverlay } from './components/SearchOverlay';
 import { SoapQuizModal } from './components/SoapQuizModal';
 import { type IngredientId, type LabelId } from './lib/emberleaf-data';
 import { DEFAULT_CONTENT } from './lib/editable-content';
-import { EDITORIAL_IMAGES } from './lib/editorial-data';
+import { BUNDLES, EDITORIAL_IMAGES } from './lib/editorial-data';
 import { useContent } from './lib/content';
 import { fetchCatalog, formatPrice, type ShopProduct } from './lib/shopify';
 
@@ -240,11 +240,11 @@ interface GroupedSoap {
 }
 
 function buildTwoSoapGroups(products: ShopProduct[]): GroupedSoap[] {
-  const kesarVariants = products.filter(
-    (p) => p.title.toUpperCase().includes('KESAR') && !p.title.toUpperCase().includes('COMBO'),
-  );
-  const neemVariants = products.filter(
-    (p) => p.title.toUpperCase().includes('NEEM') && !p.title.toUpperCase().includes('COMBO') && !p.title.toUpperCase().includes('HALDI'),
+  const bundleIds = new Set(BUNDLES.map((bundle) => bundle.variantId));
+  const singles = products.filter((p) => !bundleIds.has(p.variantId));
+  const kesarVariants = singles.filter((p) => p.title.toUpperCase().includes('KESAR'));
+  const neemVariants = singles.filter(
+    (p) => p.title.toUpperCase().includes('NEEM') && !p.title.toUpperCase().includes('HALDI'),
   );
 
   return [
@@ -361,8 +361,51 @@ function TwoSoapShopCard({ soap }: { soap: GroupedSoap }) {
   );
 }
 
-export function ShopPage() {
+export function BundleOffers() {
   const { add } = useCart();
+  return (
+    <section className="bundle-offers" aria-label="Bundle offers">
+      <div className="bundle-offers-head">
+        <p className="info-eyebrow">BUNDLE &amp; SAVE</p>
+        <h2>More bars, better value</h2>
+        <p>Start with the Trial 3-Pack — our best-loved offer.</p>
+      </div>
+      <div className="bundle-grid">
+        {BUNDLES.map((bundle) => (
+          <article
+            key={bundle.variantId}
+            className={`bundle-card${bundle.hero ? ' is-hero' : ''}`}
+          >
+            {bundle.hero ? <span className="bundle-badge">MOST LOVED</span> : null}
+            <img src={bundle.image} alt={bundle.alt} loading="lazy" decoding="async" />
+            <h3>{bundle.name}</h3>
+            <p>{bundle.subtitle}</p>
+            <p className="bundle-price">
+              {formatPrice(bundle.price)} <s>{formatPrice(bundle.regularPrice)}</s>
+            </p>
+            <button
+              type="button"
+              className="pill-btn dark"
+              onClick={() =>
+                add({
+                  variantId: bundle.variantId,
+                  title: `${bundle.title} | ${bundle.pack}`,
+                  price: bundle.price,
+                  compareAt: bundle.regularPrice,
+                  image: bundle.image,
+                })
+              }
+            >
+              ADD TO BAG
+            </button>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function ShopPage() {
   const [products, setProducts] = useState<ShopProduct[] | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -381,7 +424,6 @@ export function ShopPage() {
   }, []);
 
   const soaps = products ? buildTwoSoapGroups(products) : [];
-  const combo = products?.find((p) => p.title.toUpperCase().includes('COMBO'));
 
   return (
     <PageShell>
@@ -393,7 +435,7 @@ export function ShopPage() {
       </h1>
       <p className="info-lead">
         We craft strictly two signature botanical soaps — golden Kesar Haldi and soothing Neem Calm.
-        Choose your bar, pick a single or twin pack.
+        Choose your bar, pick a single or twin pack, or save with the Trial 3-Pack.
       </p>
 
       {failed ? (
@@ -408,39 +450,7 @@ export function ShopPage() {
             ))}
           </div>
 
-          {combo ? (
-            <div className="shop-combo-banner">
-              <div className="shop-combo-media">
-                <img src={EDITORIAL_IMAGES.giftBox} alt="Kesar Haldi and Neem Calm duo gift box" />
-              </div>
-              <div className="shop-combo-copy">
-                <p className="shop-pack">BOTH SIGNATURE BARS · GIFT READY</p>
-                <h2>Kesar Haldi &amp; Neem Calm Duo</h2>
-                <p>
-                  Can&rsquo;t decide between morning glow and evening calm? Take one of each in our
-                  wrapped twin set for {formatPrice(combo.price)}{' '}
-                  {combo.compareAt ? <s>{formatPrice(combo.compareAt)}</s> : null}.
-                </p>
-              </div>
-              <div className="shop-combo-actions">
-                <button
-                  type="button"
-                  className="pill-btn dark"
-                  onClick={() =>
-                    add({
-                      variantId: combo.variantId,
-                      title: combo.title,
-                      price: combo.price,
-                      compareAt: combo.compareAt,
-                      image: EDITORIAL_IMAGES.giftBox,
-                    })
-                  }
-                >
-                  ADD DUO TO BAG <ArrowRight size={14} />
-                </button>
-              </div>
-            </div>
-          ) : null}
+          <BundleOffers />
         </>
       )}
 
