@@ -37,10 +37,10 @@ test('quoteCheckout computes authoritative prices and applies active discounts',
   assert.equal(error, undefined);
   assert.ok(quote);
   assert.equal(quote.subtotal, 498);
-  assert.equal(quote.handlingFee, 26);
+  assert.equal(quote.handlingFee, 0);
   assert.equal(quote.discountCode, 'GLOW10');
   assert.equal(quote.discountAmount, 50);
-  assert.equal(quote.total, 474);
+  assert.equal(quote.total, 448);
 
   state.discounts.push({
     id: 'disc-test1',
@@ -56,9 +56,9 @@ test('quoteCheckout computes authoritative prices and applies active discounts',
   });
   const testQuote = quoteCheckout(state, [{ variantId: '47792332570864', qty: 1 }], 'test1rs');
   assert.equal(testQuote.quote?.subtotal, 249);
-  assert.equal(testQuote.quote?.handlingFee, 26);
+  assert.equal(testQuote.quote?.handlingFee, 0);
   assert.equal(testQuote.quote?.discountAmount, 248);
-  assert.equal(testQuote.quote?.total, 27);
+  assert.equal(testQuote.quote?.total, 1);
 });
 
 test('parseCheckoutInput rejects invalid Indian phone numbers and PIN codes', () => {
@@ -79,8 +79,8 @@ test('parseCheckoutInput rejects invalid Indian phone numbers and PIN codes', ()
   const ok = parseCheckoutInput(state, base);
   assert.ok(ok.pending);
   assert.match(ok.pending.cfOrderId, /^GAM_/);
-  assert.equal(ok.pending.handlingFee, 26);
-  assert.equal(ok.pending.total, 275);
+  assert.equal(ok.pending.handlingFee, 0);
+  assert.equal(ok.pending.total, 249);
 });
 
 test('bundle variants price at the advertised offers', () => {
@@ -90,7 +90,7 @@ test('bundle variants price at the advertised offers', () => {
     { variantId: '47890000000001', qty: 1 },
     { variantId: '47890000000002', qty: 1 },
   ]);
-  assert.equal(quote?.total, 399 + 499 + 649 + 26);
+  assert.equal(quote?.total, 399 + 499 + 649);
 });
 
 test('chosen bundle mix charges the pack price and deducts those bars', () => {
@@ -111,7 +111,7 @@ test('chosen bundle mix charges the pack price and deducts those bars', () => {
   });
   assert.ok(pending);
   assert.equal(pending.subtotal, 499);
-  assert.equal(pending.total, 499 + 26);
+  assert.equal(pending.total, 499);
   assert.equal(pending.items[0].productId, 'GAM-P03-1K2N');
 
   finalizePaidCheckout(state, pending, 'cf_mix_1');
@@ -151,7 +151,7 @@ test('createCashfreeOrder sends order payload and returns payment_session_id', a
       'https://gamanchis.com',
     );
     assert.equal(capturedUrl, 'https://sandbox.cashfree.com/pg/orders');
-    assert.equal(capturedBody.order_amount, 425);
+    assert.equal(capturedBody.order_amount, 399);
     assert.equal(res.paymentSessionId, 'session_abc123');
   } finally {
     globalThis.fetch = originalFetch;
@@ -191,7 +191,7 @@ test('finalizePaidCheckout deducts stock, records shipping metadata, and stays i
 
   assert.equal(first.id, second.id);
   assert.equal(first.paymentMethod, 'Cashfree');
-  assert.equal(first.handlingFee, 26);
+  assert.equal(first.handlingFee, 0);
   assert.equal(first.shippingPostcode, '560038');
   assert.equal(first.shippingState, 'Karnataka');
   assert.equal(first.customerPhone, '9988776655');
