@@ -48,7 +48,7 @@ export const BRAND_INFO = {
   instagramUrl: 'https://www.instagram.com/gamanchis_official',
   youtubeUrl: 'https://www.youtube.com/@Gamanchis',
   email: 'gamanchis15@gmail.com',
-  supportEmail: 'gamanchi.soap@gmail.com',
+  
 } as const;
 
 export type SoapId = 'soap_l' | 'soap_r';

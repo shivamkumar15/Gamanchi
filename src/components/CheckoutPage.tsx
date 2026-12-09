@@ -91,7 +91,7 @@ export function CheckoutPage() {
   const [phone, setPhone] = useState('');
   const [shippingAddress, setShippingAddress] = useState('');
   const [shippingCity, setShippingCity] = useState('');
-  const [shippingState, setShippingState] = useState('Maharashtra');
+  const [shippingState, setShippingState] = useState('');
   const [postcode, setPostcode] = useState('');
   const [notes, setNotes] = useState('');
 
@@ -367,7 +367,7 @@ export function CheckoutPage() {
               autoComplete="name"
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
-              placeholder="Ananya Deshmukh"
+              placeholder=""
             />
           </label>
           <div className="checkout-row">
@@ -379,7 +379,7 @@ export function CheckoutPage() {
                 autoComplete="email"
                 value={customerEmail}
                 onChange={(e) => setCustomerEmail(e.target.value)}
-                placeholder="you@example.com"
+                placeholder=""
               />
             </label>
             <label>
@@ -393,7 +393,7 @@ export function CheckoutPage() {
                 autoComplete="tel-national"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                placeholder="9876543210"
+                placeholder=""
               />
             </label>
           </div>
@@ -405,7 +405,7 @@ export function CheckoutPage() {
               autoComplete="street-address"
               value={shippingAddress}
               onChange={(e) => setShippingAddress(e.target.value)}
-              placeholder="14B Pali Hill, Bandra West"
+              placeholder=""
             />
           </label>
           <div className="checkout-row checkout-row--three">
@@ -417,7 +417,7 @@ export function CheckoutPage() {
                 autoComplete="address-level2"
                 value={shippingCity}
                 onChange={(e) => setShippingCity(e.target.value)}
-                placeholder="Mumbai"
+                placeholder=""
               />
             </label>
             <label>
@@ -445,20 +445,10 @@ export function CheckoutPage() {
                 autoComplete="postal-code"
                 value={postcode}
                 onChange={(e) => setPostcode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="400050"
+                placeholder=""
               />
             </label>
           </div>
-          <label>
-            Gift or delivery note (optional)
-            <input
-              type="text"
-              maxLength={300}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Any message for your parcel"
-            />
-          </label>
 
           <button
             type="submit"
@@ -523,7 +513,7 @@ export function CheckoutPage() {
             ) : null}
             <div>
               <span>Shipping</span>
-              <span>{payableTotal >= 699 ? 'Free' : 'Calculated at dispatch'}</span>
+              <span>{payableTotal >= 699 ? 'Free' : 'Free'}</span>
             </div>
             <div className="checkout-grand-total">
               <span>Total</span>

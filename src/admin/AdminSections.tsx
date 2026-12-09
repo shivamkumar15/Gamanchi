@@ -1631,9 +1631,7 @@ export function SupportView({
               <Mail size={15} className="text-[#4a6439] shrink-0 mt-0.5" />
               <p>
                 <strong>Direct Support:</strong> Need technical help? Reach{' '}
-                <a href="mailto:gamanchi.soap@gmail.com" className="underline text-[#2f3b26]">
-                  gamanchi.soap@gmail.com
-                </a>
+                
               </p>
             </div>
           </div>

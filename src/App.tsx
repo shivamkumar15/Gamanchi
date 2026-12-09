@@ -293,32 +293,6 @@ export default function App() {
         </div>
       </section>
 
-      {/* 5. Gift the Goodness Rounded Banner */}
-      <section id="gift-sets" className="gift-banner-section">
-        <div className="gift-banner-card">
-          <div className="gift-banner-media">
-            <img
-              src={EDITORIAL_IMAGES.giftBox}
-              alt="Kraft-wrapped handmade soap gift set tied with twine and eucalyptus"
-              loading="lazy"
-              decoding="async"
-            />
-          </div>
-          <div className="gift-banner-copy">
-            <h2>Gift the goodness</h2>
-            <p>Beautifully packaged. Thoughtfully curated.</p>
-            <p>Trial 3-Pack — three signature bars, one easy price.</p>
-          </div>
-          <div className="gift-banner-action">
-            <a href="#/shop" className="pill-btn light">
-              SHOP GIFT SETS <ArrowRight size={15} strokeWidth={1.6} />
-            </a>
-          </div>
-          <CornerBotanicalSprig className="gift-banner-sprig" />
-        </div>
-        <BundleOffers />
-      </section>
-
       <SiteFooter />
       <SoapQuizModal open={quizOpen} onClose={() => setQuizOpen(false)} />
     </div>
