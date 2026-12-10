@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import './admin/admin.css';
 import {
   ArrowRight,
   BarChart2,
