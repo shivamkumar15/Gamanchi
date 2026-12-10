@@ -593,14 +593,7 @@ export function SoapDetailPage({ slug }: { slug: string }) {
                 ))}
               </ol>
             </details>
-            <details>
-              <summary>Shipping &amp; returns</summary>
-              <ul>
-                {detail.shipping.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            </details>
+            
           </div>
         </div>
       </div>
