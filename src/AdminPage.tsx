@@ -428,18 +428,23 @@ export function AdminPage() {
 
   if (screen === 'login' || !store || !content) {
     return (
-      <div className="min-h-screen bg-[#f5f2eb] flex items-center justify-center p-4" style={{ fontFamily: 'var(--sans)' }}>
+      <main className="min-h-screen bg-[#f5f2eb] flex items-center justify-center p-4" style={{ fontFamily: 'var(--sans)' }}>
         <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 overflow-hidden rounded-3xl border border-[#e3ddd2] bg-[#fcfaf6] shadow-xl">
           <div className="relative bg-[#2a3324] p-8 text-[#f4efe6] flex flex-col justify-between overflow-hidden">
             <img
               src={heroNeemImg}
               alt=""
+              width={1200}
+              height={670}
+              fetchPriority="high"
               className="absolute inset-0 h-full w-full object-cover opacity-25"
             />
             <div className="relative z-10">
               <img
                 src={DEFAULT_CONTENT.images.logo}
                 alt="Gamanchi's"
+                width={240}
+                height={135}
                 className="h-14 w-auto"
                 style={{ filter: 'brightness(0) invert(1)' }}
               />
@@ -476,8 +481,9 @@ export function AdminPage() {
 
             <div className="space-y-3.5">
               <div>
-                <label className="block text-xs font-medium text-[#5e574c] mb-1.5">Username</label>
+                <label htmlFor="admin-username" className="block text-xs font-medium text-[#5e574c] mb-1.5">Username</label>
                 <input
+                  id="admin-username"
                   name="username"
                   autoComplete="username"
                   value={username}
@@ -487,8 +493,9 @@ export function AdminPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#5e574c] mb-1.5">Password</label>
+                <label htmlFor="admin-password" className="block text-xs font-medium text-[#5e574c] mb-1.5">Password</label>
                 <input
+                  id="admin-password"
                   name="password"
                   type="password"
                   autoComplete="current-password"
@@ -510,7 +517,7 @@ export function AdminPage() {
             </button>
           </form>
         </div>
-      </div>
+      </main>
     );
   }
 
