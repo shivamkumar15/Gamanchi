@@ -353,7 +353,6 @@ export function SoapDetailPage({ slug }: { slug: string }) {
           <a className="soap-detail-bundle" href="#/shop">
             BUILD YOUR 3-PACK · {formatPrice(499)} <ArrowRight size={14} />
           </a>
-          <p className="soap-detail-note">Free shipping above ₹699 · Dispatched in 1–2 working days</p>
 
           <div className="soap-detail-accordions">
             <details open>
