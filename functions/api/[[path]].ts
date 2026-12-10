@@ -88,6 +88,8 @@ const json = (data: unknown, status = 200, extraHeaders?: Record<string, string>
     headers: { 'Content-Type': 'application/json', ...extraHeaders },
   });
 
+const CONTENT_KV_KEY = '__site_content__';
+
 function getDefaultCache(): Cache | null {
   const store = (globalThis as { caches?: CacheStorage & { default?: Cache } }).caches;
   return store?.default ?? null;
@@ -428,7 +430,20 @@ async function route(ctx: Context): Promise<Response> {
         const cached = await cache.match(cacheKey);
         if (cached) return cached;
       }
-      const payload = parseContent(await getJson(env, 'content')) ?? DEFAULT_CONTENT;
+      // Read from edge-replicated KV first to avoid ~290 ms cross-region D1 round trips.
+      const kvRaw = await env.MEDIA.get(CONTENT_KV_KEY).catch(() => null);
+      let payload: ReturnType<typeof parseContent> = null;
+      if (kvRaw) {
+        try {
+          payload = parseContent(JSON.parse(kvRaw));
+        } catch {
+          payload = null;
+        }
+      }
+      if (!payload) {
+        payload = parseContent(await getJson(env, 'content')) ?? DEFAULT_CONTENT;
+        await env.MEDIA.put(CONTENT_KV_KEY, JSON.stringify(payload)).catch(() => {});
+      }
       const res = json(payload, 200, {
         'Cache-Control': 'public, max-age=300, stale-while-revalidate=3600',
       });
@@ -442,7 +457,10 @@ async function route(ctx: Context): Promise<Response> {
       if (!sameSite(request, env)) return json({ error: 'Cross-origin request rejected.' }, 403);
       const content = parseContent(await request.json().catch(() => null));
       if (!content) return json({ error: 'Invalid content.' }, 400);
-      await putJson(env, 'content', content);
+      await Promise.all([
+        putJson(env, 'content', content),
+        env.MEDIA.put(CONTENT_KV_KEY, JSON.stringify(content)),
+      ]);
       if (cache) {
         await cache.delete(cacheKey);
       }

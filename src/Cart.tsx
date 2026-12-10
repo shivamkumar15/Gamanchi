@@ -37,12 +37,18 @@ interface CartApi {
 const CartContext = createContext<CartApi | null>(null);
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>(() => repriceItems(loadCart()));
+  const [items, setItems] = useState<CartItem[]>([]);
+  const [hydrated, setHydrated] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
-    saveCart(items);
-  }, [items]);
+    setItems(repriceItems(loadCart()));
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (hydrated) saveCart(items);
+  }, [items, hydrated]);
 
   const add = useCallback(
     (item: Omit<CartItem, 'qty'>, qty = 1, options?: { openDrawer?: boolean }) => {

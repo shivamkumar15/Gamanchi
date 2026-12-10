@@ -52,13 +52,33 @@ const post = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-test('content reads from D1 with defaults, sets cache headers, and rejects unauthorized writes', async () => {
+test('content reads from KV/D1 with defaults, mirrors writes to KV, and rejects unauthorized writes', async () => {
   const initial = await call('/api/content');
   assert.match(initial.headers.get('Cache-Control') ?? '', /public,\s*max-age=300/);
   assert.deepEqual(await initial.json(), DEFAULT_CONTENT);
+  assert.ok(media.has('__site_content__'));
 
   const denied = await call('/api/content', { ...post({}), method: 'PUT' });
   assert.equal(denied.status, 401);
+
+  const login = await call('/api/login', post({ username: 'admin', password: 'correct horse' }));
+  const { token } = (await login.json()) as { token: string };
+  const updated = {
+    ...DEFAULT_CONTENT,
+    brand: { ...DEFAULT_CONTENT.brand, tagline: 'PURE BOTANICAL RITUALS' },
+  };
+  const putRes = await call('/api/content', {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(updated),
+  });
+  assert.equal(putRes.status, 200);
+  assert.match(putRes.headers.get('Cache-Control') ?? '', /no-store/);
+
+  // Clear D1 copy to prove subsequent GET reads from KV without needing D1.
+  db.delete('content');
+  const fromKv = await call('/api/content');
+  assert.equal(((await fromKv.json()) as typeof DEFAULT_CONTENT).brand.tagline, 'PURE BOTANICAL RITUALS');
 });
 
 test('login issues a token that authorizes admin state changes', async () => {

@@ -1,5 +1,5 @@
 import {Suspense, lazy, useEffect, useState} from 'react';
-import {createRoot} from 'react-dom/client';
+import {createRoot, hydrateRoot} from 'react-dom/client';
 import App from './App.tsx';
 import {CartDrawer, CartProvider} from './Cart.tsx';
 import {currentRoute} from './Layout.tsx';
@@ -92,9 +92,16 @@ function RoutedApp() {
   return <App />;
 }
 
-createRoot(document.getElementById('root')!).render(
+const rootEl = document.getElementById('root')!;
+const appTree = (
   <CartProvider>
     <RoutedApp />
     <CartDrawer />
-  </CartProvider>,
+  </CartProvider>
 );
+
+if (resolveRoute() === 'home' && rootEl.hasChildNodes()) {
+  hydrateRoot(rootEl, appTree);
+} else {
+  createRoot(rootEl).render(appTree);
+}

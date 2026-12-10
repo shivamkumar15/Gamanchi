@@ -11,6 +11,7 @@ const SoapQuizModal = lazy(() =>
 );
 
 export function currentRoute(): string {
+  if (typeof window === 'undefined') return 'home';
   const pathname = window.location.pathname.replace(/\/+$/, '');
   if (pathname === '/admin' || pathname.endsWith('/admin')) return 'admin';
   const hash = window.location.hash.replace(/^#\/?/, '');

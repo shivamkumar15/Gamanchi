@@ -20,46 +20,36 @@ function normalizeContent(data: EditableContent): EditableContent {
   return data;
 }
 
-function readStoredEntry(): { content: EditableContent; fresh: boolean } {
+function readStoredEntry(): { content: EditableContent; fresh: boolean; found: boolean } {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { content: DEFAULT_CONTENT, fresh: false };
+    if (!raw) return { content: DEFAULT_CONTENT, fresh: false, found: false };
     const parsed = JSON.parse(raw) as { content?: unknown; fetchedAt?: unknown } | null;
     if (parsed && isValidContent(parsed.content)) {
       const fetchedAt = typeof parsed.fetchedAt === 'number' ? parsed.fetchedAt : 0;
       return {
         content: normalizeContent(parsed.content),
         fresh: Date.now() - fetchedAt < CACHE_TTL_MS,
+        found: true,
       };
     }
-    return { content: DEFAULT_CONTENT, fresh: false };
+    return { content: DEFAULT_CONTENT, fresh: false, found: false };
   } catch {
-    return { content: DEFAULT_CONTENT, fresh: false };
+    return { content: DEFAULT_CONTENT, fresh: false, found: false };
   }
 }
 
 let cachedContent: EditableContent | null = null;
 let inflightRequest: Promise<EditableContent> | null = null;
 let hasFetched = false;
+let hasCheckedStorage = false;
 const listeners = new Set<(next: EditableContent) => void>();
-
-function getInitialContent(): EditableContent {
-  if (!cachedContent) {
-    if (typeof window !== 'undefined') {
-      const stored = readStoredEntry();
-      cachedContent = stored.content;
-      if (stored.fresh) hasFetched = true;
-    } else {
-      cachedContent = DEFAULT_CONTENT;
-    }
-  }
-  return cachedContent;
-}
 
 export function setCachedContent(next: EditableContent): void {
   const normalized = normalizeContent(next);
   cachedContent = normalized;
   hasFetched = true;
+  hasCheckedStorage = true;
   try {
     window.localStorage.setItem(
       STORAGE_KEY,
@@ -82,9 +72,9 @@ function loadRemoteContent(): Promise<EditableContent> {
         setCachedContent(normalized);
         return normalized;
       }
-      return getInitialContent();
+      return cachedContent ?? DEFAULT_CONTENT;
     })
-    .catch(() => getInitialContent())
+    .catch(() => cachedContent ?? DEFAULT_CONTENT)
     .finally(() => {
       inflightRequest = null;
     });
@@ -92,14 +82,25 @@ function loadRemoteContent(): Promise<EditableContent> {
 }
 
 /**
- * Editable content is fetched once per session (5 min TTL) and shared across all
- * components so admin changes show up without duplicate network requests.
+ * Editable content renders DEFAULT_CONTENT on initial hydration to match the
+ * prerendered HTML, then hydrates from localStorage and fetches once per 5 min TTL.
  */
 export function useContent(): EditableContent {
-  const [content, setContent] = useState<EditableContent>(getInitialContent);
+  const [content, setContent] = useState<EditableContent>(() => cachedContent ?? DEFAULT_CONTENT);
 
   useEffect(() => {
     listeners.add(setContent);
+    if (!hasCheckedStorage) {
+      hasCheckedStorage = true;
+      const stored = readStoredEntry();
+      if (stored.found) {
+        cachedContent = stored.content;
+        for (const listener of listeners) listener(stored.content);
+      }
+      if (stored.fresh) {
+        hasFetched = true;
+      }
+    }
     if (!hasFetched) {
       void loadRemoteContent();
     }
