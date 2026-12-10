@@ -20,44 +20,6 @@ function buildSmoothPath(points: Array<{ x: number; y: number }>): string {
   return d;
 }
 
-export function KpiSparkline({
-  values,
-  tone,
-}: {
-  values: number[];
-  tone: 'green' | 'amber';
-}) {
-  const uid = useId().replace(/:/g, '');
-  const w = 74;
-  const h = 38;
-  const pad = 4;
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = Math.max(1, max - min);
-
-  const pts = values.map((v, i) => ({
-    x: pad + (i / Math.max(1, values.length - 1)) * (w - pad * 2),
-    y: h - pad - ((v - min) / span) * (h - pad * 2 - 4),
-  }));
-  const line = buildSmoothPath(pts);
-  const area = `${line} L ${pts[pts.length - 1].x} ${h} L ${pts[0].x} ${h} Z`;
-  const stroke = tone === 'green' ? '#587846' : '#c9935b';
-  const fillTop = tone === 'green' ? 'rgba(88, 120, 70, 0.28)' : 'rgba(201, 147, 91, 0.28)';
-
-  return (
-    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="shrink-0 overflow-visible" aria-hidden="true">
-      <defs>
-        <linearGradient id={`spark-${uid}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={fillTop} />
-          <stop offset="100%" stopColor="rgba(255,255,255,0)" />
-        </linearGradient>
-      </defs>
-      <path d={area} fill={`url(#spark-${uid})`} />
-      <path d={line} fill="none" stroke={stroke} strokeWidth="2" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 export function SalesOverviewChart({
   series,
   height = 220,
@@ -66,7 +28,7 @@ export function SalesOverviewChart({
   height?: number;
 }) {
   const uid = useId().replace(/:/g, '');
-  const [activeIdx, setActiveIdx] = useState<number>(() => Math.max(0, series.length - 3));
+  const [activeIdx, setActiveIdx] = useState<number>(() => Math.max(0, series.length - 1));
   const safeIdx = Math.min(activeIdx, Math.max(0, series.length - 1));
 
   const W = 560;
@@ -78,11 +40,27 @@ export function SalesOverviewChart({
   const plotW = W - padLeft - padRight;
   const plotH = H - padTop - padBottom;
 
+  const hasData = series.length > 0 && series.some((d) => d.revenue > 0 || d.orders > 0);
+
   const { maxVal, ticks, coords, linePath, areaPath } = useMemo(() => {
-    const rawMax = Math.max(50_000, ...series.map((d) => d.revenue));
-    const step = rawMax <= 100_000 ? 25_000 : rawMax <= 160_000 ? 50_000 : 100_000;
-    const ceilMax = Math.ceil(rawMax / step) * step;
-    const yTicks = [0, ceilMax / 3, (ceilMax * 2) / 3, ceilMax].map((v) => Math.round(v / 5000) * 5000);
+    const rawMax = Math.max(100, ...series.map((d) => d.revenue));
+    const step =
+      rawMax <= 500
+        ? 100
+        : rawMax <= 3_000
+          ? 500
+          : rawMax <= 10_000
+            ? 2_500
+            : rawMax <= 100_000
+              ? 25_000
+              : rawMax <= 160_000
+                ? 50_000
+                : 100_000;
+    const ceilMax = Math.max(step * 3, Math.ceil(rawMax / step) * step);
+    const roundUnit = ceilMax <= 1_500 ? 100 : ceilMax <= 15_000 ? 500 : 5_000;
+    const yTicks = [0, ceilMax / 3, (ceilMax * 2) / 3, ceilMax].map(
+      (v) => Math.round(v / roundUnit) * roundUnit,
+    );
     const topVal = Math.max(ceilMax, yTicks[yTicks.length - 1]);
 
     const c = series.map((pt, idx) => {
@@ -99,6 +77,17 @@ export function SalesOverviewChart({
 
     return { maxVal: topVal, ticks: yTicks, coords: c, linePath: lp, areaPath: ap };
   }, [series, plotW, plotH]);
+
+  if (!hasData) {
+    return (
+      <div
+        className="flex items-center justify-center rounded-xl border border-dashed border-[#e5dfd3] bg-[#f8f5ef]/70 text-xs text-[#7a7266]"
+        style={{ minHeight: height }}
+      >
+        No sales recorded yet for this period.
+      </div>
+    );
+  }
 
   const activePoint = coords[safeIdx];
   const tooltipX = activePoint

@@ -65,7 +65,7 @@ import {
   SettingsView,
   SupportView,
 } from './admin/AdminSections';
-import { adminApi, formatINR } from './admin/admin-api';
+import { adminApi, buildSalesSeriesFromOrders, formatINR } from './admin/admin-api';
 import heroNeemImg from './assets/images/editorial/hero-neem.webp';
 import giftBoxImg from './assets/images/editorial/gift-box.webp';
 
@@ -475,8 +475,15 @@ export function AdminPage() {
   }
 
   // Dashboard computed lists
-  const topProducts = [...store.products].sort((a, b) => b.sold - a.sold).slice(0, 3);
+  const topProducts = [...store.products]
+    .filter((p) => p.sold > 0)
+    .sort((a, b) => b.sold - a.sold)
+    .slice(0, 3);
   const maxSold = Math.max(1, ...topProducts.map((p) => p.sold));
+  const dashboardSeries =
+    store.salesSeries[timeframe].length > 0
+      ? store.salesSeries[timeframe]
+      : buildSalesSeriesFromOrders(store.orders, timeframe);
   const recentOrders = store.orders.slice(0, 5);
   const lowStockItems = store.products
     .filter((p) => p.stock <= p.lowStockThreshold)
@@ -933,6 +940,9 @@ export function AdminPage() {
                     </button>
                   </div>
                   <div className="space-y-2 max-h-72 overflow-y-auto">
+                    {store.notifications.length === 0 ? (
+                      <p className="py-4 text-center text-xs text-[#6f685d]">No notifications yet.</p>
+                    ) : null}
                     {store.notifications.map((n) => (
                       <button
                         key={n.id}
@@ -1149,7 +1159,7 @@ export function AdminPage() {
                       ))}
                     </div>
                   </div>
-                  <SalesOverviewChart series={store.salesSeries[timeframe]} />
+                  <SalesOverviewChart series={dashboardSeries} />
                 </section>
 
                 {/* Top Selling Products */}
@@ -1167,8 +1177,11 @@ export function AdminPage() {
                     </div>
 
                     <div className="space-y-3.5">
+                      {topProducts.length === 0 ? (
+                        <p className="py-4 text-[11.5px] text-[#6f685d]">No product sales yet.</p>
+                      ) : null}
                       {topProducts.map((p) => {
-                        const pct = Math.max(15, Math.round((p.sold / maxSold) * 100));
+                        const pct = Math.max(8, Math.round((p.sold / maxSold) * 100));
                         return (
                           <button
                             key={p.id}
@@ -1428,6 +1441,7 @@ export function AdminPage() {
           ) : (
             <SupportView
               tickets={store.tickets}
+              supportEmail={content.brand.supportEmail}
               onReplyTicket={handleReplyTicket}
               onCreateTicket={handleCreateTicket}
             />

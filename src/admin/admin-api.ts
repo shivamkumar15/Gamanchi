@@ -6,9 +6,11 @@ import type {
   AdminProduct,
   AdminStoreState,
   OrderStatus,
+  SalesPoint,
   ShipmentInfo,
   StoreSettings,
   SupportTicket,
+  TimeframeKey,
 } from '../lib/admin-types';
 import type { EditableContent, ImageKey } from '../lib/editable-content';
 import { setCachedContent } from '../lib/content';
@@ -51,6 +53,76 @@ export function formatCompactINR(amount: number): string {
     return `${Math.round(amount / 1_000)}k`;
   }
   return String(amount);
+}
+
+export function buildSalesSeriesFromOrders(
+  orders: AdminOrder[],
+  timeframe: TimeframeKey,
+  now: Date = new Date(),
+): SalesPoint[] {
+  const validOrders = orders.filter((o) => o.status !== 'Cancelled');
+  if (validOrders.length === 0) return [];
+
+  const endDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+  const msPerDay = 86_400_000;
+
+  if (timeframe === '1Y') {
+    const buckets: Array<{ year: number; month: number; label: string; revenue: number; orders: number }> = [];
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      buckets.push({
+        year: d.getFullYear(),
+        month: d.getMonth(),
+        label: d.toLocaleDateString('en-IN', { month: 'short' }),
+        revenue: 0,
+        orders: 0,
+      });
+    }
+    for (const o of validOrders) {
+      const dt = new Date(o.createdAt);
+      if (Number.isNaN(dt.getTime())) continue;
+      const bucket = buckets.find((b) => b.year === dt.getFullYear() && b.month === dt.getMonth());
+      if (bucket) {
+        bucket.revenue += o.total;
+        bucket.orders += 1;
+      }
+    }
+    return buckets.some((b) => b.orders > 0)
+      ? buckets.map(({ label, revenue, orders: count }) => ({ label, revenue, orders: count }))
+      : [];
+  }
+
+  const totalDays = timeframe === '7D' ? 7 : timeframe === '30D' ? 30 : 90;
+  const bucketDays = timeframe === '7D' ? 1 : timeframe === '30D' ? 5 : 15;
+  const bucketCount = Math.round(totalDays / bucketDays);
+  const windowStart = new Date(endDay.getTime() - totalDays * msPerDay + 1);
+
+  const buckets = Array.from({ length: bucketCount }, (_, idx) => {
+    const startMs = windowStart.getTime() + idx * bucketDays * msPerDay;
+    const endMs = startMs + bucketDays * msPerDay - 1;
+    const labelDate = new Date(endMs);
+    return {
+      startMs,
+      endMs,
+      label: labelDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+      revenue: 0,
+      orders: 0,
+    };
+  });
+
+  for (const o of validOrders) {
+    const t = new Date(o.createdAt).getTime();
+    if (!Number.isFinite(t)) continue;
+    const bucket = buckets.find((b) => t >= b.startMs && t <= b.endMs);
+    if (bucket) {
+      bucket.revenue += o.total;
+      bucket.orders += 1;
+    }
+  }
+
+  return buckets.some((b) => b.orders > 0)
+    ? buckets.map(({ label, revenue, orders: count }) => ({ label, revenue, orders: count }))
+    : [];
 }
 
 export function downloadCsv(filename: string, headers: string[], rows: Array<Array<string | number>>): void {

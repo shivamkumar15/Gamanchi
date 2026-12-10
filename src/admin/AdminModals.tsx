@@ -16,16 +16,16 @@ import type {
 import { adminApi, formatINR } from './admin-api';
 import cardOatHaldiImg from '../assets/images/editorial/card-oat-haldi.webp';
 import cardTulsiNeemImg from '../assets/images/editorial/card-tulsi-neem.webp';
-import roseGlowImg from '../assets/images/soap_haldi_bar_3d_1795627426027.jpg';
-import charcoalDetoxImg from '../assets/images/soap_bar_3d_1795626971609.jpg';
+import haldiBarImg from '../assets/images/soap_haldi_bar_3d_1795627426027.jpg';
+import botanicalBarImg from '../assets/images/soap_bar_3d_1795626971609.jpg';
 import giftBoxImg from '../assets/images/editorial/gift-box.webp';
 import storyCraftImg from '../assets/images/editorial/story-craft.webp';
 
 const PRESET_IMAGES = [
   { label: 'Kesar Haldi', url: cardOatHaldiImg },
   { label: 'Tulsi Neem', url: cardTulsiNeemImg },
-  { label: 'Rose Glow', url: roseGlowImg },
-  { label: 'Charcoal Detox', url: charcoalDetoxImg },
+  { label: 'Haldi Bar', url: haldiBarImg },
+  { label: 'Botanical Bar', url: botanicalBarImg },
   { label: 'Gift Duo', url: giftBoxImg },
   { label: 'Atelier Craft', url: storyCraftImg },
 ];
@@ -105,11 +105,11 @@ export function ProductModal({
   const [subtitle, setSubtitle] = useState(product?.subtitle ?? '');
   const [sku, setSku] = useState(product?.sku ?? `GAM-${Math.floor(100 + Math.random() * 900)}`);
   const [category, setCategory] = useState<ProductCategory>(product?.category ?? 'Signature Bars');
-  const [price, setPrice] = useState(String(product?.price ?? 449));
+  const [price, setPrice] = useState(product?.price !== undefined ? String(product.price) : '');
   const [compareAtPrice, setCompareAtPrice] = useState(product?.compareAtPrice ? String(product.compareAtPrice) : '');
-  const [stock, setStock] = useState(String(product?.stock ?? 30));
+  const [stock, setStock] = useState(product?.stock !== undefined ? String(product.stock) : '0');
   const [lowStockThreshold, setLowStockThreshold] = useState(String(product?.lowStockThreshold ?? 15));
-  const [pack, setPack] = useState(product?.pack ?? 'Pack of 1 · 125g');
+  const [pack, setPack] = useState(product?.pack ?? 'Pack of 1 · 100g');
   const [scentNotes, setScentNotes] = useState(product?.scentNotes ?? '');
   const [status, setStatus] = useState<ProductStatus>(product?.status ?? 'Active');
   const [image, setImage] = useState(product?.image ?? PRESET_IMAGES[0].url);
@@ -639,7 +639,7 @@ export function CreateOrderModal({
   const [customerId, setCustomerId] = useState(preselectedCustomerId ?? customers[0]?.id ?? 'new');
   const [guestName, setGuestName] = useState('');
   const [guestEmail, setGuestEmail] = useState('');
-  const [guestCity, setGuestCity] = useState('Mumbai');
+  const [guestCity, setGuestCity] = useState('');
   const [lines, setLines] = useState<Array<{ productId: string; qty: number }>>([
     { productId: products[0]?.id ?? '', qty: 1 },
   ]);
@@ -741,7 +741,12 @@ export function CreateOrderModal({
             </button>
           </div>
           <div className="space-y-2">
-            {lines.map((line, idx) => (
+            {products.length === 0 ? (
+              <p className="text-xs text-[#7a7266] rounded-xl border border-[#e7e0d4] bg-[#f7f4ee] px-3 py-2.5">
+                No products available yet. Add a product first before creating an order.
+              </p>
+            ) : (
+              lines.map((line, idx) => (
               <div key={idx} className="flex items-center gap-2">
                 <select
                   className={inputCls}
@@ -779,7 +784,8 @@ export function CreateOrderModal({
                   </button>
                 ) : null}
               </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
 
@@ -842,7 +848,7 @@ export function CreateOrderModal({
           </button>
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || products.length === 0}
             className="rounded-xl bg-[#2f3b26] px-5 py-2 text-xs font-medium text-white hover:bg-[#3f4e33] disabled:opacity-50 cursor-pointer"
           >
             {saving ? 'Placing Order…' : 'Create Order'}
@@ -866,11 +872,11 @@ export function CustomerModal({
 }) {
   const [name, setName] = useState(customer?.name ?? '');
   const [email, setEmail] = useState(customer?.email ?? '');
-  const [phone, setPhone] = useState(customer?.phone ?? '+91 ');
-  const [city, setCity] = useState(customer?.city ?? 'Mumbai');
+  const [phone, setPhone] = useState(customer?.phone ?? '');
+  const [city, setCity] = useState(customer?.city ?? '');
   const [address, setAddress] = useState(customer?.address ?? '');
   const [segment, setSegment] = useState<AdminCustomer['segment']>(customer?.segment ?? 'New');
-  const [favoriteScent, setFavoriteScent] = useState(customer?.favoriteScent ?? 'Warm Saffron & Haldi');
+  const [favoriteScent, setFavoriteScent] = useState(customer?.favoriteScent ?? '');
   const [notes, setNotes] = useState(customer?.notes ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -987,14 +993,14 @@ export function CustomerDetailModal({
           </div>
           <div className="rounded-xl border border-[#e7e0d4] bg-[#f7f4ee] p-3">
             <p className="text-[11px] text-[#6f685d]">Favorite Scent</p>
-            <p className="text-xs font-semibold text-[#232a1d] mt-1 truncate">{customer.favoriteScent}</p>
+            <p className="text-xs font-semibold text-[#232a1d] mt-1 truncate">{customer.favoriteScent || '—'}</p>
           </div>
         </div>
 
         <div className="rounded-xl border border-[#e7e0d4] bg-white p-4 text-xs space-y-1.5">
-          <p><span className="text-[#7a7266]">Email:</span> {customer.email}</p>
-          <p><span className="text-[#7a7266]">Phone:</span> {customer.phone}</p>
-          <p><span className="text-[#7a7266]">Address:</span> {customer.address || customer.city}</p>
+          <p><span className="text-[#7a7266]">Email:</span> {customer.email || '—'}</p>
+          <p><span className="text-[#7a7266]">Phone:</span> {customer.phone || '—'}</p>
+          <p><span className="text-[#7a7266]">Address:</span> {customer.address || customer.city || '—'}</p>
           {customer.notes ? <p><span className="text-[#7a7266]">Notes:</span> {customer.notes}</p> : null}
         </div>
 
@@ -1058,10 +1064,10 @@ export function DiscountModal({
   const [code, setCode] = useState(discount?.code ?? '');
   const [description, setDescription] = useState(discount?.description ?? '');
   const [type, setType] = useState<DiscountType>(discount?.type ?? 'percentage');
-  const [value, setValue] = useState(String(discount?.value ?? 15));
-  const [minOrder, setMinOrder] = useState(String(discount?.minOrder ?? 499));
+  const [value, setValue] = useState(discount?.value !== undefined ? String(discount.value) : '');
+  const [minOrder, setMinOrder] = useState(discount?.minOrder !== undefined ? String(discount.minOrder) : '0');
   const [usageLimit, setUsageLimit] = useState(discount?.usageLimit ? String(discount.usageLimit) : '');
-  const [expiresAt, setExpiresAt] = useState(discount?.expiresAt ?? '2027-01-31');
+  const [expiresAt, setExpiresAt] = useState(discount?.expiresAt ?? '');
   const [active, setActive] = useState(discount?.active ?? true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');

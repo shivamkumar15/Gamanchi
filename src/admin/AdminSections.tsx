@@ -44,7 +44,7 @@ import {
   type ImageKey,
 } from '../lib/editable-content';
 import { SalesOverviewChart } from './AdminCharts';
-import { adminApi, downloadCsv, formatINR } from './admin-api';
+import { buildSalesSeriesFromOrders, downloadCsv, formatINR } from './admin-api';
 
 const cardCls =
   'rounded-2xl bg-[#fcfaf6] border border-[#e7e1d5] shadow-[0_2px_10px_rgba(34,27,20,0.03)]';
@@ -468,6 +468,13 @@ export function OrdersView({
             </tr>
           </thead>
           <tbody className="divide-y divide-[#efe9de]">
+            {filtered.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="px-4 py-10 text-center text-xs text-[#6f685d]">
+                  No orders yet.
+                </td>
+              </tr>
+            ) : null}
             {filtered.map((o) => (
               <tr key={o.id} className="hover:bg-[#f9f6f0]">
                 <td className="px-4 py-3">
@@ -598,87 +605,93 @@ export function CustomersView({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {filtered.map((c) => (
-          <div key={c.id} className={`${cardCls} p-4 flex flex-col justify-between gap-3`}>
-            <div className="flex items-start justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => onView(c)}
-                className="flex items-center gap-3 text-left cursor-pointer group"
-              >
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#e6ede0] text-sm font-semibold text-[#3c542d] shrink-0">
-                  {c.name
-                    .split(' ')
-                    .map((n) => n[0])
-                    .slice(0, 2)
-                    .join('')}
+      {filtered.length === 0 ? (
+        <div className={`${cardCls} p-12 text-center text-sm text-[#6f685d]`}>
+          No customers match your filter yet.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {filtered.map((c) => (
+            <div key={c.id} className={`${cardCls} p-4 flex flex-col justify-between gap-3`}>
+              <div className="flex items-start justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => onView(c)}
+                  className="flex items-center gap-3 text-left cursor-pointer group"
+                >
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#e6ede0] text-sm font-semibold text-[#3c542d] shrink-0">
+                    {c.name
+                      .split(' ')
+                      .map((n) => n[0])
+                      .slice(0, 2)
+                      .join('')}
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#232a1d] group-hover:underline">{c.name}</h3>
+                    <p className="text-[11px] text-[#7a7266]">
+                      {[c.city, c.email].filter(Boolean).join(' · ') || '—'}
+                    </p>
+                  </div>
+                </button>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-medium ${
+                    c.segment === 'VIP'
+                      ? 'bg-[#f4ead6] text-[#835a1d]'
+                      : c.segment === 'Repeat'
+                        ? 'bg-[#e6f3e4] text-[#315b29]'
+                        : 'bg-[#ebe6dd] text-[#5e574c]'
+                  }`}
+                >
+                  {c.segment}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#f6f2ea] px-3 py-2 text-xs">
+                <div>
+                  <p className="text-[10px] text-[#7a7266]">Orders</p>
+                  <p className="font-semibold text-[#232a1d]">{c.ordersCount}</p>
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold text-[#232a1d] group-hover:underline">{c.name}</h3>
-                  <p className="text-[11px] text-[#7a7266]">
-                    {c.city} · {c.email}
-                  </p>
+                  <p className="text-[10px] text-[#7a7266]">Lifetime</p>
+                  <p className="font-semibold text-[#232a1d]">{formatINR(c.totalSpent)}</p>
                 </div>
-              </button>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-medium ${
-                  c.segment === 'VIP'
-                    ? 'bg-[#f4ead6] text-[#835a1d]'
-                    : c.segment === 'Repeat'
-                      ? 'bg-[#e6f3e4] text-[#315b29]'
-                      : 'bg-[#ebe6dd] text-[#5e574c]'
-                }`}
-              >
-                {c.segment}
-              </span>
-            </div>
+                <div>
+                  <p className="text-[10px] text-[#7a7266]">Scent</p>
+                  <p className="font-medium text-[#3b4731] truncate">{c.favoriteScent || '—'}</p>
+                </div>
+              </div>
 
-            <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#f6f2ea] px-3 py-2 text-xs">
-              <div>
-                <p className="text-[10px] text-[#7a7266]">Orders</p>
-                <p className="font-semibold text-[#232a1d]">{c.ordersCount}</p>
-              </div>
-              <div>
-                <p className="text-[10px] text-[#7a7266]">Lifetime</p>
-                <p className="font-semibold text-[#232a1d]">{formatINR(c.totalSpent)}</p>
-              </div>
-              <div>
-                <p className="text-[10px] text-[#7a7266]">Scent</p>
-                <p className="font-medium text-[#3b4731] truncate">{c.favoriteScent}</p>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between text-xs pt-1">
-              <button
-                type="button"
-                onClick={() => onView(c)}
-                className="font-medium text-[#3d5230] hover:underline cursor-pointer"
-              >
-                View Orders →
-              </button>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center justify-between text-xs pt-1">
                 <button
                   type="button"
-                  onClick={() => onEdit(c)}
-                  className="rounded-lg p-1.5 text-[#5e574c] hover:bg-[#efeae0] cursor-pointer"
-                  aria-label={`Edit ${c.name}`}
+                  onClick={() => onView(c)}
+                  className="font-medium text-[#3d5230] hover:underline cursor-pointer"
                 >
-                  <Edit3 size={13} />
+                  View Orders →
                 </button>
-                <button
-                  type="button"
-                  onClick={() => void onDelete(c.id)}
-                  className="rounded-lg p-1.5 text-[#8d6b64] hover:bg-[#fae6e4] hover:text-[#b53726] cursor-pointer"
-                  aria-label={`Delete ${c.name}`}
-                >
-                  <Trash2 size={13} />
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onEdit(c)}
+                    className="rounded-lg p-1.5 text-[#5e574c] hover:bg-[#efeae0] cursor-pointer"
+                    aria-label={`Edit ${c.name}`}
+                  >
+                    <Edit3 size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void onDelete(c.id)}
+                    className="rounded-lg p-1.5 text-[#8d6b64] hover:bg-[#fae6e4] hover:text-[#b53726] cursor-pointer"
+                    aria-label={`Delete ${c.name}`}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -726,79 +739,90 @@ export function DiscountsView({
         </button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {discounts.map((d) => {
-          const pct = d.usageLimit ? Math.min(100, Math.round((d.usageCount / d.usageLimit) * 100)) : 35;
-          return (
-            <div key={d.id} className={`${cardCls} p-5 space-y-3`}>
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#eef3ea] border border-[#d6e2cd] px-2.5 py-1 text-xs font-bold tracking-wider text-[#2f4524]">
-                      <Tag size={12} /> {d.code}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => copyCode(d)}
-                      className="text-[11px] text-[#6f685d] hover:text-[#232a1d] inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      {copiedId === d.id ? <Check size={12} className="text-[#3c6831]" /> : <Copy size={12} />}
-                      {copiedId === d.id ? 'Copied' : 'Copy'}
-                    </button>
+      {discounts.length === 0 ? (
+        <div className={`${cardCls} p-12 text-center text-sm text-[#6f685d]`}>
+          No discount codes yet. Create one to offer promotions on your storefront.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {discounts.map((d) => {
+            const pct = d.usageLimit
+              ? Math.min(100, Math.round((d.usageCount / d.usageLimit) * 100))
+              : d.usageCount > 0
+                ? 100
+                : 0;
+            return (
+              <div key={d.id} className={`${cardCls} p-5 space-y-3`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#eef3ea] border border-[#d6e2cd] px-2.5 py-1 text-xs font-bold tracking-wider text-[#2f4524]">
+                        <Tag size={12} /> {d.code}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyCode(d)}
+                        className="text-[11px] text-[#6f685d] hover:text-[#232a1d] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        {copiedId === d.id ? <Check size={12} className="text-[#3c6831]" /> : <Copy size={12} />}
+                        {copiedId === d.id ? 'Copied' : 'Copy'}
+                      </button>
+                    </div>
+                    <p className="text-sm font-medium text-[#232a1d] mt-2">{d.description}</p>
+                    <p className="text-xs text-[#7a7266] mt-0.5">
+                      {d.type === 'percentage'
+                        ? `${d.value}% off`
+                        : d.type === 'fixed'
+                          ? `Flat ${formatINR(d.value)} off`
+                          : 'Free express shipping'}{' '}
+                      · Min order {formatINR(d.minOrder)}
+                      {d.expiresAt ? ` · Expires ${d.expiresAt}` : ''}
+                    </p>
                   </div>
-                  <p className="text-sm font-medium text-[#232a1d] mt-2">{d.description}</p>
-                  <p className="text-xs text-[#7a7266] mt-0.5">
-                    {d.type === 'percentage'
-                      ? `${d.value}% off`
-                      : d.type === 'fixed'
-                        ? `Flat ${formatINR(d.value)} off`
-                        : 'Free express shipping'}{' '}
-                    · Min order {formatINR(d.minOrder)} · Expires {d.expiresAt}
-                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void onToggle(d)}
+                    className={`rounded-full px-3 py-1 text-[11px] font-medium cursor-pointer transition ${
+                      d.active ? 'bg-[#e6f3e4] text-[#315b29]' : 'bg-[#eeeae2] text-[#6b6459]'
+                    }`}
+                  >
+                    {d.active ? 'Active' : 'Paused'}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void onToggle(d)}
-                  className={`rounded-full px-3 py-1 text-[11px] font-medium cursor-pointer transition ${
-                    d.active ? 'bg-[#e6f3e4] text-[#315b29]' : 'bg-[#eeeae2] text-[#6b6459]'
-                  }`}
-                >
-                  {d.active ? 'Active' : 'Paused'}
-                </button>
-              </div>
 
-              <div>
-                <div className="flex justify-between text-[11px] text-[#6f685d] mb-1">
-                  <span>Redemptions</span>
-                  <span>
-                    {d.usageCount} {d.usageLimit ? `/ ${d.usageLimit}` : 'uses'}
-                  </span>
+                <div>
+                  <div className="flex justify-between text-[11px] text-[#6f685d] mb-1">
+                    <span>Redemptions</span>
+                    <span>
+                      {d.usageCount} {d.usageLimit ? `/ ${d.usageLimit}` : 'uses'}
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-[#ebe5da] overflow-hidden">
+                    <div className="h-full rounded-full bg-[#6e8f59]" style={{ width: `${pct}%` }} />
+                  </div>
                 </div>
-                <div className="h-1.5 w-full rounded-full bg-[#ebe5da] overflow-hidden">
-                  <div className="h-full rounded-full bg-[#6e8f59]" style={{ width: `${pct}%` }} />
-                </div>
-              </div>
 
-              <div className="flex justify-end gap-2 pt-1 border-t border-[#efe9de]">
-                <button
-                  type="button"
-                  onClick={() => onEdit(d)}
-                  className="text-xs font-medium text-[#3d5230] hover:underline px-2 py-1 cursor-pointer"
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void onDelete(d.id)}
-                  className="text-xs font-medium text-[#a33b2c] hover:underline px-2 py-1 cursor-pointer"
-                >
-                  Delete
-                </button>
+                <div className="flex justify-end gap-2 pt-1 border-t border-[#efe9de]">
+                  <button
+                    type="button"
+                    onClick={() => onEdit(d)}
+                    className="text-xs font-medium text-[#3d5230] hover:underline px-2 py-1 cursor-pointer"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void onDelete(d.id)}
+                    className="text-xs font-medium text-[#a33b2c] hover:underline px-2 py-1 cursor-pointer"
+                  >
+                    Delete
+                  </button>
+                </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -841,85 +865,91 @@ export function MarketingView({
         </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {campaigns.map((c) => (
-          <div key={c.id} className={`${cardCls} p-5 flex flex-col justify-between gap-4`}>
-            <div>
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2 text-[11px] font-medium text-[#6f685d]">
-                    <span className="rounded-md bg-[#f2ede3] px-2 py-0.5 text-[#3f4936]">{c.channel}</span>
-                    <span>· {c.audience}</span>
-                    {c.discountCode ? (
-                      <span className="rounded-md bg-[#eef3ea] px-2 py-0.5 text-[#355529]">Code: {c.discountCode}</span>
-                    ) : null}
+      {campaigns.length === 0 ? (
+        <div className={`${cardCls} p-12 text-center text-sm text-[#6f685d]`}>
+          No marketing campaigns yet. Create one to launch a seasonal or festive offer.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {campaigns.map((c) => (
+            <div key={c.id} className={`${cardCls} p-5 flex flex-col justify-between gap-4`}>
+              <div>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2 text-[11px] font-medium text-[#6f685d]">
+                      <span className="rounded-md bg-[#f2ede3] px-2 py-0.5 text-[#3f4936]">{c.channel}</span>
+                      <span>· {c.audience}</span>
+                      {c.discountCode ? (
+                        <span className="rounded-md bg-[#eef3ea] px-2 py-0.5 text-[#355529]">Code: {c.discountCode}</span>
+                      ) : null}
+                    </div>
+                    <h3 className="text-lg font-semibold text-[#232a1d] mt-2" style={{ fontFamily: 'var(--serif)' }}>
+                      {c.title}
+                    </h3>
                   </div>
-                  <h3 className="text-lg font-semibold text-[#232a1d] mt-2" style={{ fontFamily: 'var(--serif)' }}>
-                    {c.title}
-                  </h3>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                      c.status === 'Active'
+                        ? 'bg-[#e6f3e4] text-[#315b29]'
+                        : c.status === 'Scheduled'
+                          ? 'bg-[#faefd7] text-[#8c5d14]'
+                          : 'bg-[#eeeae2] text-[#6b6459]'
+                    }`}
+                  >
+                    {c.status}
+                  </span>
                 </div>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                    c.status === 'Active'
-                      ? 'bg-[#e6f3e4] text-[#315b29]'
-                      : c.status === 'Scheduled'
-                        ? 'bg-[#faefd7] text-[#8c5d14]'
-                        : 'bg-[#eeeae2] text-[#6b6459]'
-                  }`}
-                >
-                  {c.status}
-                </span>
-              </div>
-              <p className="text-xs text-[#5e574c] mt-2 leading-relaxed">{c.message}</p>
-            </div>
-
-            <div className="space-y-3">
-              <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#f6f2ea] px-3.5 py-2.5 text-xs">
-                <div>
-                  <p className="text-[10px] text-[#7a7266]">Reach</p>
-                  <p className="font-semibold text-[#232a1d]">{c.reach.toLocaleString('en-IN')}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] text-[#7a7266]">Clicks</p>
-                  <p className="font-semibold text-[#232a1d]">{c.clicks.toLocaleString('en-IN')}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] text-[#7a7266]">Revenue</p>
-                  <p className="font-semibold text-[#315b29]">{formatINR(c.revenueAttributed)}</p>
-                </div>
+                <p className="text-xs text-[#5e574c] mt-2 leading-relaxed">{c.message}</p>
               </div>
 
-              <div className="flex items-center justify-between text-xs pt-1 border-t border-[#efe9de]">
-                <span className="text-[#7a7266]">Date: {c.scheduledDate}</span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void onToggleStatus(c)}
-                    className="rounded-lg border border-[#ddd6c8] bg-white px-2.5 py-1 text-[11px] font-medium text-[#2f3b26] hover:bg-[#f2ede3] cursor-pointer"
-                  >
-                    {c.status === 'Active' ? 'Pause' : 'Activate'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onEdit(c)}
-                    className="rounded-lg px-2 py-1 text-[11px] font-medium text-[#3d5230] hover:underline cursor-pointer"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void onDelete(c.id)}
-                    className="rounded-lg p-1 text-[#8d6b64] hover:text-[#b53726] cursor-pointer"
-                    aria-label={`Delete ${c.title}`}
-                  >
-                    <Trash2 size={13} />
-                  </button>
+              <div className="space-y-3">
+                <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#f6f2ea] px-3.5 py-2.5 text-xs">
+                  <div>
+                    <p className="text-[10px] text-[#7a7266]">Reach</p>
+                    <p className="font-semibold text-[#232a1d]">{c.reach.toLocaleString('en-IN')}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] text-[#7a7266]">Clicks</p>
+                    <p className="font-semibold text-[#232a1d]">{c.clicks.toLocaleString('en-IN')}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] text-[#7a7266]">Revenue</p>
+                    <p className="font-semibold text-[#315b29]">{formatINR(c.revenueAttributed)}</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between text-xs pt-1 border-t border-[#efe9de]">
+                  <span className="text-[#7a7266]">Date: {c.scheduledDate}</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void onToggleStatus(c)}
+                      className="rounded-lg border border-[#ddd6c8] bg-white px-2.5 py-1 text-[11px] font-medium text-[#2f3b26] hover:bg-[#f2ede3] cursor-pointer"
+                    >
+                      {c.status === 'Active' ? 'Pause' : 'Activate'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onEdit(c)}
+                      className="rounded-lg px-2 py-1 text-[11px] font-medium text-[#3d5230] hover:underline cursor-pointer"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void onDelete(c.id)}
+                      className="rounded-lg p-1 text-[#8d6b64] hover:text-[#b53726] cursor-pointer"
+                      aria-label={`Delete ${c.title}`}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -935,13 +965,19 @@ export function AnalyticsView({
   timeframe: TimeframeKey;
   onTimeframeChange: (tf: TimeframeKey) => void;
 }) {
-  const series = state.salesSeries[timeframe];
-  const peakPoint = series.reduce((best, p) => (p.revenue > best.revenue ? p : best), series[0]);
+  const series =
+    state.salesSeries[timeframe].length > 0
+      ? state.salesSeries[timeframe]
+      : buildSalesSeriesFromOrders(state.orders, timeframe);
+  const peakPoint =
+    series.length > 0
+      ? series.reduce((best, p) => (p.revenue > best.revenue ? p : best), series[0])
+      : undefined;
   const avgBucketRev = series.length > 0 ? Math.round(series.reduce((s, p) => s + p.revenue, 0) / series.length) : 0;
   const totalStoreOrders = state.orders.length;
   const totalStoreRevenue = state.orders.reduce((s, o) => s + o.total, 0);
   const deliveredOrders = state.orders.filter((o) => o.status === 'Delivered').length;
-  const avgOrderVal = Math.round(totalStoreRevenue / Math.max(1, totalStoreOrders));
+  const avgOrderVal = totalStoreOrders > 0 ? Math.round(totalStoreRevenue / totalStoreOrders) : 0;
 
   const categoryTotals = state.products.reduce<Record<string, number>>((acc, p) => {
     acc[p.category] = (acc[p.category] ?? 0) + p.sold * p.price;
@@ -993,7 +1029,9 @@ export function AnalyticsView({
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className={`${cardCls} p-4`}>
-          <p className="text-xs text-[#6f685d]">Peak {timeframe} Revenue ({peakPoint?.label})</p>
+          <p className="text-xs text-[#6f685d]">
+            Peak {timeframe} Revenue{peakPoint ? ` (${peakPoint.label})` : ''}
+          </p>
           <p className="text-2xl font-bold text-[#232a1d] mt-1">{formatINR(peakPoint?.revenue ?? 0)}</p>
           <p className="text-[11px] text-[#3c6831] mt-1">Avg interval: {formatINR(avgBucketRev)}</p>
         </div>
@@ -1025,20 +1063,24 @@ export function AnalyticsView({
             Revenue by Collection
           </h2>
           <div className="space-y-3">
-            {Object.entries(categoryTotals).map(([cat, rev]) => (
-              <div key={cat}>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="font-medium text-[#232a1d]">{cat}</span>
-                  <span className="text-[#5e574c]">{formatINR(rev)}</span>
+            {Object.keys(categoryTotals).length === 0 ? (
+              <p className="text-xs text-[#6f685d]">No products in catalog yet.</p>
+            ) : (
+              Object.entries(categoryTotals).map(([cat, rev]) => (
+                <div key={cat}>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="font-medium text-[#232a1d]">{cat}</span>
+                    <span className="text-[#5e574c]">{formatINR(rev)}</span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-[#ebe5da] overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#5e804b]"
+                      style={{ width: `${Math.round((rev / maxCatRev) * 100)}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="h-2 w-full rounded-full bg-[#ebe5da] overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-[#5e804b]"
-                    style={{ width: `${Math.round((rev / maxCatRev) * 100)}%` }}
-                  />
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       </div>
@@ -1402,10 +1444,12 @@ export function SettingsView({
 
 export function SupportView({
   tickets,
+  supportEmail,
   onReplyTicket,
   onCreateTicket,
 }: {
   tickets: SupportTicket[];
+  supportEmail?: string;
   onReplyTicket: (id: string, payload: Partial<SupportTicket>) => Promise<void>;
   onCreateTicket: (payload: Partial<SupportTicket>) => Promise<void>;
 }) {
@@ -1522,6 +1566,11 @@ export function SupportView({
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 space-y-3">
+          {filtered.length === 0 ? (
+            <div className={`${cardCls} p-12 text-center text-sm text-[#6f685d]`}>
+              No support tickets yet.
+            </div>
+          ) : null}
           {filtered.map((t) => (
             <div key={t.id} className={`${cardCls} p-5 space-y-3`}>
               <div className="flex items-start justify-between gap-3">
@@ -1609,13 +1658,17 @@ export function SupportView({
                 <strong>Live CMS:</strong> Updating Brand, Soaps, or Media in Settings updates the public Gamanchi&rsquo;s storefront immediately.
               </p>
             </div>
-            <div className="flex gap-2.5">
-              <Mail size={15} className="text-[#4a6439] shrink-0 mt-0.5" />
-              <p>
-                <strong>Direct Support:</strong> Need technical help? Reach{' '}
-                
-              </p>
-            </div>
+            {supportEmail ? (
+              <div className="flex gap-2.5">
+                <Mail size={15} className="text-[#4a6439] shrink-0 mt-0.5" />
+                <p>
+                  <strong>Direct Support:</strong> Need technical help? Reach{' '}
+                  <a href={`mailto:${supportEmail}`} className="underline text-[#2f3b26]">
+                    {supportEmail}
+                  </a>
+                </p>
+              </div>
+            ) : null}
           </div>
           <div className="rounded-xl bg-[#f4efe5] p-3 text-[11px] text-[#5e574c] flex items-start gap-2">
             <AlertTriangle size={14} className="text-[#b6792a] shrink-0 mt-0.5" />

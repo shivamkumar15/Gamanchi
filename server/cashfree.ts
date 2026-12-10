@@ -394,7 +394,7 @@ export function finalizePaidCheckout(
       segment: 'New',
       ordersCount: 0,
       totalSpent: 0,
-      favoriteScent: 'Warm Saffron & Haldi',
+      favoriteScent: '',
       notes: '',
       joinedAt: today,
       lastOrderAt: today,
@@ -416,7 +416,7 @@ export function finalizePaidCheckout(
     state.orders.reduce((max, o) => {
       const m = /(\d+)$/.exec(o.id);
       return m ? Math.max(max, Number(m[1])) : max;
-    }, 10048) + 1;
+    }, 10000) + 1;
   const orderId = `SOA${nextNum}`;
 
   const order: AdminOrder = {

@@ -12,6 +12,7 @@ import {
   upsertProduct,
   upsertTicket,
 } from './admin-store';
+import { buildSalesSeriesFromOrders } from '../src/admin/admin-api';
 
 test('product upsert creates and edits products with validation', () => {
   const state = createDefaultAdminStore();
@@ -118,6 +119,9 @@ test('customers, discounts, campaigns, tickets, settings and media upload valida
   });
   assert.ok(camp);
   assert.equal(camp.title, 'Monsoon Glow');
+  assert.equal(camp.reach, 0);
+  assert.equal(camp.clicks, 0);
+  assert.equal(camp.revenueAttributed, 0);
 
   const ticket = upsertTicket(state, {
     customerName: 'Aarav',
@@ -139,4 +143,45 @@ test('customers, discounts, campaigns, tickets, settings and media upload valida
   assert.ok(uploaded);
   assert.match(uploaded.filename, /^prod_rose_bar_[a-z0-9]+\.png$/);
   assert.equal(parseAdminMediaUpload({ name: 'x', dataUrl: 'data:image/svg+xml;base64,AAA' }), null);
+});
+
+test('new records default without dummy values and sales series derives from real orders', () => {
+  const state = createDefaultAdminStore();
+  assert.equal(state.orders.length, 0);
+  assert.equal(state.customers.length, 0);
+  assert.equal(state.discounts.length, 0);
+  assert.equal(state.campaigns.length, 0);
+  assert.equal(state.notifications.length, 0);
+  assert.equal(state.tickets.length, 0);
+  assert.deepEqual(buildSalesSeriesFromOrders(state.orders, '30D'), []);
+
+  const product = upsertProduct(state, {
+    name: 'Pure Neem Bar',
+    price: 299,
+    stock: 10,
+  });
+  assert.ok(product);
+  assert.equal(product.rating, 0);
+
+  const customer = upsertCustomer(state, {
+    name: 'Neha Singh',
+    email: 'neha@example.com',
+  });
+  assert.ok(customer);
+  assert.equal(customer.phone, '');
+  assert.equal(customer.city, '');
+  assert.equal(customer.favoriteScent, '');
+
+  const order = createOrder(state, {
+    customerId: customer.id,
+    items: [{ productId: product.id, qty: 2 }],
+    paymentMethod: 'UPI',
+  });
+  assert.ok(order);
+  assert.equal(order.id, 'SOA10001');
+
+  const series7d = buildSalesSeriesFromOrders(state.orders, '7D');
+  assert.equal(series7d.length, 7);
+  assert.equal(series7d.reduce((s, p) => s + p.revenue, 0), 598);
+  assert.equal(series7d.reduce((s, p) => s + p.orders, 0), 1);
 });

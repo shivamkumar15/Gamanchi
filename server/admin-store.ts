@@ -157,11 +157,11 @@ export function upsertProduct(state: AdminStoreState, raw: unknown, existingId?:
     stock: Math.round(stock),
     lowStockThreshold: Math.round(safeNum(body.lowStockThreshold, 1, 500) ?? existing?.lowStockThreshold ?? state.settings.lowStockDefault),
     sold: Math.round(safeNum(body.sold, 0, 1_000_000) ?? existing?.sold ?? 0),
-    pack: optStr(body.pack, 60) || existing?.pack || 'Pack of 1 · 125g',
+    pack: optStr(body.pack, 60) || existing?.pack || 'Pack of 1 · 100g',
     scentNotes: optStr(body.scentNotes, 240) || existing?.scentNotes || 'Pure Indian botanicals & cold-pressed oils',
     status: body.status === 'Draft' ? 'Draft' : 'Active',
     image: safeImg(body.image, existing?.image ?? '/assets/catalog/card-oat-haldi.webp'),
-    rating: safeNum(body.rating, 1, 5) ?? existing?.rating ?? 4.8,
+    rating: safeNum(body.rating, 0, 5) ?? existing?.rating ?? 0,
     updatedAt: new Date().toISOString(),
   };
 
@@ -181,8 +181,8 @@ export function createOrder(state: AdminStoreState, raw: unknown): AdminOrder | 
 
   let customer = typeof body.customerId === 'string' ? state.customers.find((c) => c.id === body.customerId) : undefined;
   const customerName = cleanStr(body.customerName, 120) ?? customer?.name;
-  const customerEmail = cleanStr(body.customerEmail, 160) ?? customer?.email ?? 'guest@gamanchis.com';
-  const shippingCity = cleanStr(body.shippingCity, 80) ?? customer?.city ?? 'Mumbai';
+  const customerEmail = cleanStr(body.customerEmail, 160) ?? customer?.email ?? '';
+  const shippingCity = cleanStr(body.shippingCity, 80) ?? customer?.city ?? '';
   const shippingAddress = optStr(body.shippingAddress, 300) || customer?.address || shippingCity;
   if (!customerName) return null;
 
@@ -224,7 +224,7 @@ export function createOrder(state: AdminStoreState, raw: unknown): AdminOrder | 
     state.orders.reduce((max, o) => {
       const m = /(\d+)$/.exec(o.id);
       return m ? Math.max(max, Number(m[1])) : max;
-    }, 10048) + 1;
+    }, 10000) + 1;
   const orderId = `SOA${nextNum}`;
   const paymentMethod = (['UPI', 'Cashfree', 'Card', 'COD'] as const).includes(
     body.paymentMethod as AdminOrder['paymentMethod'],
@@ -246,13 +246,13 @@ export function createOrder(state: AdminStoreState, raw: unknown): AdminOrder | 
       id: `cust-${Date.now().toString(36)}`,
       name: customerName,
       email: customerEmail,
-      phone: optStr(body.phone, 40) || '+91 98000 00000',
+      phone: optStr(body.phone, 40),
       city: shippingCity,
       address: shippingAddress,
       segment: 'New',
       ordersCount: 0,
       totalSpent: 0,
-      favoriteScent: 'Warm Saffron & Haldi',
+      favoriteScent: '',
       notes: '',
       joinedAt: new Date().toISOString().slice(0, 10),
       lastOrderAt: new Date().toISOString().slice(0, 10),
@@ -342,13 +342,13 @@ export function upsertCustomer(state: AdminStoreState, raw: unknown, existingId?
     id: existing?.id ?? `cust-${Date.now().toString(36)}`,
     name,
     email,
-    phone: optStr(body.phone, 40) || existing?.phone || '+91 98000 00000',
-    city: optStr(body.city, 80) || existing?.city || 'Mumbai',
+    phone: optStr(body.phone, 40) || existing?.phone || '',
+    city: optStr(body.city, 80) || existing?.city || '',
     address: optStr(body.address, 300) || existing?.address || '',
     segment,
     ordersCount: existing?.ordersCount ?? 0,
     totalSpent: existing?.totalSpent ?? 0,
-    favoriteScent: optStr(body.favoriteScent, 100) || existing?.favoriteScent || 'Warm Saffron & Haldi',
+    favoriteScent: optStr(body.favoriteScent, 100) || existing?.favoriteScent || '',
     notes: optStr(body.notes, 400),
     joinedAt: existing?.joinedAt ?? new Date().toISOString().slice(0, 10),
     lastOrderAt: existing?.lastOrderAt ?? new Date().toISOString().slice(0, 10),
@@ -390,7 +390,7 @@ export function upsertDiscount(state: AdminStoreState, raw: unknown, existingId?
     usageCount: existing?.usageCount ?? 0,
     usageLimit: usageLimit !== null ? Math.round(usageLimit) : null,
     active: typeof body.active === 'boolean' ? body.active : (existing?.active ?? true),
-    expiresAt: optStr(body.expiresAt, 30) || existing?.expiresAt || '2027-01-31',
+    expiresAt: optStr(body.expiresAt, 30) || existing?.expiresAt || '',
   };
 
   if (existing) {
@@ -428,8 +428,8 @@ export function upsertCampaign(state: AdminStoreState, raw: unknown, existingId?
     message: optStr(body.message, 400) || existing?.message || '',
     status,
     scheduledDate: optStr(body.scheduledDate, 30) || existing?.scheduledDate || new Date().toISOString().slice(0, 10),
-    reach: existing?.reach ?? (status === 'Active' ? 1250 : 0),
-    clicks: existing?.clicks ?? (status === 'Active' ? 210 : 0),
+    reach: existing?.reach ?? 0,
+    clicks: existing?.clicks ?? 0,
     revenueAttributed: existing?.revenueAttributed ?? 0,
   };
 
@@ -459,8 +459,14 @@ export function upsertTicket(state: AdminStoreState, raw: unknown, existingId?: 
   const message = cleanStr(body.message, 800);
   if (!customerName || !customerEmail || !subject || !message) return null;
 
+  const nextNum =
+    state.tickets.reduce((max, t) => {
+      const m = /(\d+)$/.exec(t.id);
+      return m ? Math.max(max, Number(m[1])) : max;
+    }, 100) + 1;
+
   const ticket: SupportTicket = {
-    id: `TKT-${Math.floor(205 + Math.random() * 790)}`,
+    id: `TKT-${nextNum}`,
     customerName,
     customerEmail,
     subject,
