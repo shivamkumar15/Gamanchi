@@ -82,8 +82,16 @@ type Mutation = {
 
 const limiter = new LoginLimiter();
 
-const json = (data: unknown, status = 200): Response =>
-  new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+const json = (data: unknown, status = 200, extraHeaders?: Record<string, string>): Response =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...extraHeaders },
+  });
+
+function getDefaultCache(): Cache | null {
+  const store = (globalThis as { caches?: CacheStorage & { default?: Cache } }).caches;
+  return store?.default ?? null;
+}
 
 const user = (env: Env) => env.ADMIN_USER ?? 'admin';
 
@@ -413,14 +421,32 @@ async function route(ctx: Context): Promise<Response> {
   }
 
   if (head === 'content') {
-    if (method === 'GET') return json(parseContent(await getJson(env, 'content')) ?? DEFAULT_CONTENT);
+    const cache = getDefaultCache();
+    const cacheKey = new Request(new URL('/api/content', request.url).toString(), { method: 'GET' });
+    if (method === 'GET') {
+      if (cache) {
+        const cached = await cache.match(cacheKey);
+        if (cached) return cached;
+      }
+      const payload = parseContent(await getJson(env, 'content')) ?? DEFAULT_CONTENT;
+      const res = json(payload, 200, {
+        'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
+      });
+      if (cache) {
+        await cache.put(cacheKey, res.clone());
+      }
+      return res;
+    }
     if (method === 'PUT') {
       if (!(await authorized(request, env))) return json({ error: 'Unauthorized' }, 401);
       if (!sameSite(request, env)) return json({ error: 'Cross-origin request rejected.' }, 403);
       const content = parseContent(await request.json().catch(() => null));
       if (!content) return json({ error: 'Invalid content.' }, 400);
       await putJson(env, 'content', content);
-      return json(content);
+      if (cache) {
+        await cache.delete(cacheKey);
+      }
+      return json(content, 200, { 'Cache-Control': 'no-store' });
     }
   }
 

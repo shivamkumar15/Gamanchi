@@ -1,17 +1,17 @@
 import { BUNDLE_MIXES, bundleMixLabel } from './shopify';
-import heroKesar from '../assets/images/editorial/hero-kesar.jpg';
-import heroNeem from '../assets/images/editorial/hero-neem.jpg';
+import heroKesar from '../assets/images/editorial/hero-kesar.webp';
+import heroNeem from '../assets/images/editorial/hero-neem.webp';
 import soapKesar from '../assets/images/editorial/soap-kesar-haldi-glow.webp';
 import soapNeem from '../assets/images/editorial/soap-tulsi-neem-calm.webp';
-import duoBox from '../assets/images/editorial/duo-box.jpg';
+import duoBox from '../assets/images/editorial/duo-box.webp';
 import duoGlow from '../assets/images/editorial/duo-glow.webp';
-import storyCraft from '../assets/images/editorial/story-craft.jpg';
-import darkBotanicalBg from '../assets/images/editorial/dark-botanical-bg.jpg';
-import giftBox from '../assets/images/editorial/gift-box.jpg';
-import scentFresh from '../assets/images/editorial/scent-fresh.jpg';
-import scentFloral from '../assets/images/editorial/scent-floral.jpg';
-import scentWoody from '../assets/images/editorial/scent-woody.jpg';
-import scentWarm from '../assets/images/editorial/scent-warm.jpg';
+import storyCraft from '../assets/images/editorial/story-craft.webp';
+import darkBotanicalBg from '../assets/images/editorial/dark-botanical-bg.webp';
+import giftBox from '../assets/images/editorial/gift-box.webp';
+import scentFresh from '../assets/images/editorial/scent-fresh.webp';
+import scentFloral from '../assets/images/editorial/scent-floral.webp';
+import scentWoody from '../assets/images/editorial/scent-woody.webp';
+import scentWarm from '../assets/images/editorial/scent-warm.webp';
 
 export const EDITORIAL_IMAGES = {
   heroKesar,

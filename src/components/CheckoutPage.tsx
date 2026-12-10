@@ -8,7 +8,7 @@ import {
 } from '../lib/address';
 import type { AdminOrder } from '../lib/admin-types';
 import { formatPrice, HANDLING_AND_OTHER_FEE } from '../lib/shopify';
-import { PageShell } from '../pages';
+import { PageShell } from '../Layout';
 
 declare global {
   interface Window {

@@ -151,6 +151,7 @@ app.get('/api/session', requireAuth, (_req, res) => {
 });
 
 app.get('/api/content', (_req, res) => {
+  res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
   res.json(loadContent());
 });
 

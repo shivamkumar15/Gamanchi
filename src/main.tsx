@@ -2,8 +2,13 @@ import {Suspense, lazy, useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import {CartDrawer, CartProvider} from './Cart.tsx';
-import {AboutPage, ContactPage, ShopPage, SoapDetailPage, currentRoute} from './pages.tsx';
+import {currentRoute} from './Layout.tsx';
 import './index.css';
+
+const ShopPage = lazy(() => import('./pages.tsx').then((m) => ({default: m.ShopPage})));
+const SoapDetailPage = lazy(() => import('./pages.tsx').then((m) => ({default: m.SoapDetailPage})));
+const AboutPage = lazy(() => import('./pages.tsx').then((m) => ({default: m.AboutPage})));
+const ContactPage = lazy(() => import('./pages.tsx').then((m) => ({default: m.ContactPage})));
 
 // Admin and checkout are large and rarely the first page someone opens.
 const AdminPage = lazy(() => import('./AdminPage.tsx').then((m) => ({default: m.AdminPage})));
@@ -48,10 +53,30 @@ function RoutedApp() {
                   : "Gamanchi's — 100% Natural Soaps";
   }, [route]);
 
-  if (route.startsWith('soap/')) return <SoapDetailPage slug={route.slice('soap/'.length)} />;
-  if (route === 'about') return <AboutPage />;
-  if (route === 'contact') return <ContactPage />;
-  if (route === 'shop') return <ShopPage />;
+  if (route.startsWith('soap/'))
+    return (
+      <Suspense fallback={null}>
+        <SoapDetailPage slug={route.slice('soap/'.length)} />
+      </Suspense>
+    );
+  if (route === 'about')
+    return (
+      <Suspense fallback={null}>
+        <AboutPage />
+      </Suspense>
+    );
+  if (route === 'contact')
+    return (
+      <Suspense fallback={null}>
+        <ContactPage />
+      </Suspense>
+    );
+  if (route === 'shop')
+    return (
+      <Suspense fallback={null}>
+        <ShopPage />
+      </Suspense>
+    );
   if (route === 'checkout')
     return (
       <Suspense fallback={null}>

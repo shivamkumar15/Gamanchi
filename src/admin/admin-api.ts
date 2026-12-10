@@ -11,6 +11,7 @@ import type {
   SupportTicket,
 } from '../lib/admin-types';
 import type { EditableContent, ImageKey } from '../lib/editable-content';
+import { setCachedContent } from '../lib/content';
 
 // GitHub Pages is static; when the admin API is hosted elsewhere, VITE_API_BASE points at it.
 const API_BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '');
@@ -86,13 +87,16 @@ export const adminApi = {
     }
   },
 
-  getContent: () => readJson<EditableContent>('/api/content'),
-  saveContent: (content: EditableContent) =>
-    readJson<EditableContent>('/api/content', {
+  getContent: () => readJson<EditableContent>('/api/content', { cache: 'no-store' }),
+  saveContent: async (content: EditableContent) => {
+    const saved = await readJson<EditableContent>('/api/content', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(content),
-    }),
+    });
+    setCachedContent(saved);
+    return saved;
+  },
   uploadSiteMedia: (key: ImageKey, dataUrl: string) =>
     readJson<{ url: string }>('/api/media', {
       method: 'POST',

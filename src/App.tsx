@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Droplet, Heart, Leaf, Plus } from 'lucide-react';
 import { useCart } from './Cart';
+import { PageNav, SiteFooter } from './Layout';
 import {
   CornerBotanicalSprig,
   HeroCircularSeal,
   LotusOrbitEmblem,
   StoryBranchArt,
 } from './components/BotanicalArt';
-import { SoapQuizModal } from './components/SoapQuizModal';
 import { useContent } from './lib/content';
 import {
   EDITORIAL_IMAGES,
@@ -18,12 +18,16 @@ import {
   type ScentNode,
 } from './lib/editorial-data';
 import { formatPrice } from './lib/shopify';
-import { BundleOffers, PageNav, SiteFooter } from './pages';
+
+const SoapQuizModal = lazy(() =>
+  import('./components/SoapQuizModal').then((m) => ({ default: m.SoapQuizModal })),
+);
 
 export default function App() {
   const { add } = useCart();
   const content = useContent();
   const [slideIdx, setSlideIdx] = useState(0);
+  const [slidesReady, setSlidesReady] = useState(false);
   const [quizOpen, setQuizOpen] = useState(false);
   const [selectedScent, setSelectedScent] = useState<ScentNode | null>(null);
 
@@ -35,8 +39,14 @@ export default function App() {
   }, []);
 
   const currentSlide = HERO_SLIDES[slideIdx];
-  const prevSlide = () => setSlideIdx((i) => (i - 1 + HERO_SLIDES.length) % HERO_SLIDES.length);
-  const nextSlide = () => setSlideIdx((i) => (i + 1) % HERO_SLIDES.length);
+  const prevSlide = () => {
+    setSlidesReady(true);
+    setSlideIdx((i) => (i - 1 + HERO_SLIDES.length) % HERO_SLIDES.length);
+  };
+  const nextSlide = () => {
+    setSlidesReady(true);
+    setSlideIdx((i) => (i + 1) % HERO_SLIDES.length);
+  };
 
   const addBarToBag = (bar: EssentialBar) => {
     const dynamicSoap = bar.soapKey ? content.soaps[bar.soapKey] : null;
@@ -61,17 +71,21 @@ export default function App() {
       {/* 1. Editorial Hero */}
       <section className="atelier-hero" aria-label="Featured botanical soaps">
         <div className="hero-media" aria-hidden="true">
-          {HERO_SLIDES.map((slide, idx) => (
-            <img
-              key={slide.id}
-              src={slide.image}
-              alt=""
-              className={`hero-bg-img${idx === slideIdx ? ' is-active' : ''}`}
-              loading={idx === 0 ? 'eager' : 'lazy'}
-              fetchPriority={idx === 0 ? 'high' : 'low'}
-              decoding="async"
-            />
-          ))}
+          {HERO_SLIDES.map((slide, idx) =>
+            idx === 0 || idx === slideIdx || slidesReady ? (
+              <img
+                key={slide.id}
+                src={slide.image}
+                alt=""
+                width={1280}
+                height={714}
+                className={`hero-bg-img${idx === slideIdx ? ' is-active' : ''}`}
+                loading="eager"
+                fetchPriority={idx === 0 ? 'high' : 'low'}
+                decoding={idx === 0 ? 'sync' : 'async'}
+              />
+            ) : null,
+          )}
           <div className="hero-scrim" />
         </div>
 
@@ -116,7 +130,7 @@ export default function App() {
               <span className="hero-counter">
                 0{slideIdx + 1} <span className="hero-counter-muted">/ 0{HERO_SLIDES.length}</span>
               </span>
-              <div className="hero-arrows">
+              <div className="hero-arrows" onMouseEnter={() => setSlidesReady(true)} onFocus={() => setSlidesReady(true)}>
                 <button
                   type="button"
                   className="hero-arrow-btn"
@@ -165,7 +179,7 @@ export default function App() {
                 <article className="essential-card" key={bar.id}>
                   <div className="essential-arch">
                     <a href={`#/soap/${bar.slug}`} className="essential-arch-link" aria-label={`View ${bar.title}`}>
-                      <img src={bar.image} alt={bar.alt} loading="lazy" decoding="async" />
+                      <img src={bar.image} alt={bar.alt} width={800} height={534} loading="lazy" decoding="async" />
                     </a>
                     <button
                       type="button"
@@ -194,6 +208,8 @@ export default function App() {
           <img
             src={EDITORIAL_IMAGES.storyCraft}
             alt="Small-batch handmade botanical soaps resting on travertine with fresh tulsi and blossoms"
+            width={1000}
+            height={750}
             loading="lazy"
             decoding="async"
           />
@@ -224,6 +240,8 @@ export default function App() {
           alt=""
           className="quiz-scent-bg"
           aria-hidden="true"
+          width={1200}
+          height={670}
           loading="lazy"
           decoding="async"
         />
@@ -264,7 +282,7 @@ export default function App() {
                     aria-pressed={isSelected}
                   >
                     <span className="scent-circle">
-                      <img src={node.image} alt={`${node.label} botanical note`} loading="lazy" />
+                      <img src={node.image} alt={`${node.label} botanical note`} width={200} height={200} loading="lazy" decoding="async" />
                     </span>
                     <span className="scent-label">{node.label}</span>
                   </button>
@@ -297,7 +315,11 @@ export default function App() {
       </section>
 
       <SiteFooter />
-      <SoapQuizModal open={quizOpen} onClose={() => setQuizOpen(false)} />
+      {quizOpen ? (
+        <Suspense fallback={null}>
+          <SoapQuizModal open={quizOpen} onClose={() => setQuizOpen(false)} />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

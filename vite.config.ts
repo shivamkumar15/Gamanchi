@@ -11,6 +11,53 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      // Preload the LCP hero image and primary latin fonts directly in index.html
+      // so downloads begin in parallel with JS/CSS instead of waiting for React mount.
+      {
+        name: 'preload-lcp-assets',
+        apply: 'build',
+        transformIndexHtml: {
+          order: 'post',
+          handler(_html, ctx) {
+            const bundle = ctx.bundle;
+            if (!bundle) return [];
+            const tags: Array<{
+              tag: string;
+              attrs: Record<string, string | boolean>;
+              injectTo: 'head';
+            }> = [];
+            for (const fileName of Object.keys(bundle)) {
+              if (/^assets\/hero-kesar-[^/]+\.webp$/.test(fileName)) {
+                tags.push({
+                  tag: 'link',
+                  attrs: {
+                    rel: 'preload',
+                    as: 'image',
+                    href: `/${fileName}`,
+                    fetchpriority: 'high',
+                  },
+                  injectTo: 'head',
+                });
+              } else if (
+                /^assets\/cormorant-garamond-latin-(?:400|500)-normal-[^/]+\.woff2$/.test(fileName)
+              ) {
+                tags.push({
+                  tag: 'link',
+                  attrs: {
+                    rel: 'preload',
+                    as: 'font',
+                    type: 'font/woff2',
+                    href: `/${fileName}`,
+                    crossorigin: true,
+                  },
+                  injectTo: 'head',
+                });
+              }
+            }
+            return tags;
+          },
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
