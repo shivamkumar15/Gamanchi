@@ -141,7 +141,7 @@ export function downloadCsv(filename: string, headers: string[], rows: Array<Arr
 }
 
 export const adminApi = {
-  checkSession: () => readJson<{ ok: boolean; username: string }>('/api/session'),
+  hasToken: () => Boolean(localStorage.getItem(TOKEN_KEY)),
   login: async (username: string, password: string) => {
     const result = await readJson<{ ok: boolean; token?: string }>('/api/login', {
       method: 'POST',

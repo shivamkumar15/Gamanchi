@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, type FormEvent, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import './admin/admin.css';
 import {
   ArrowRight,
@@ -40,36 +40,73 @@ import type {
 } from './lib/admin-types';
 import type { EditableContent, ImageKey } from './lib/editable-content';
 import { DEFAULT_CONTENT } from './lib/editable-content';
-import {
-  BotanicalWelcomeSprig,
-  SalesOverviewChart,
-  StorePerformanceBars,
-} from './admin/AdminCharts';
-import {
-  CampaignModal,
-  CreateOrderModal,
-  CustomerDetailModal,
-  CustomerModal,
-  DiscountModal,
-  OrderDetailModal,
-  ProductModal,
-} from './admin/AdminModals';
-import {
-  AnalyticsView,
-  CustomersView,
-  DiscountsView,
-  MarketingView,
-  OrdersView,
-  OrderStatusPill,
-  ProductsView,
-  SettingsView,
-  SupportView,
-} from './admin/AdminSections';
 import { adminApi, buildSalesSeriesFromOrders, formatINR } from './admin/admin-api';
 import heroNeemImg from './assets/images/editorial/hero-neem.webp';
 import giftBoxImg from './assets/images/editorial/gift-box.webp';
 
+// Dashboard-only views/modals load after sign-in so the login screen stays small.
+const BotanicalWelcomeSprig = lazy(() =>
+  import('./admin/AdminCharts').then((m) => ({ default: m.BotanicalWelcomeSprig })),
+);
+const SalesOverviewChart = lazy(() =>
+  import('./admin/AdminCharts').then((m) => ({ default: m.SalesOverviewChart })),
+);
+const StorePerformanceBars = lazy(() =>
+  import('./admin/AdminCharts').then((m) => ({ default: m.StorePerformanceBars })),
+);
+const CampaignModal = lazy(() =>
+  import('./admin/AdminModals').then((m) => ({ default: m.CampaignModal })),
+);
+const CreateOrderModal = lazy(() =>
+  import('./admin/AdminModals').then((m) => ({ default: m.CreateOrderModal })),
+);
+const CustomerDetailModal = lazy(() =>
+  import('./admin/AdminModals').then((m) => ({ default: m.CustomerDetailModal })),
+);
+const CustomerModal = lazy(() =>
+  import('./admin/AdminModals').then((m) => ({ default: m.CustomerModal })),
+);
+const DiscountModal = lazy(() =>
+  import('./admin/AdminModals').then((m) => ({ default: m.DiscountModal })),
+);
+const OrderDetailModal = lazy(() =>
+  import('./admin/AdminModals').then((m) => ({ default: m.OrderDetailModal })),
+);
+const ProductModal = lazy(() =>
+  import('./admin/AdminModals').then((m) => ({ default: m.ProductModal })),
+);
+const AnalyticsView = lazy(() =>
+  import('./admin/AdminSections').then((m) => ({ default: m.AnalyticsView })),
+);
+const CustomersView = lazy(() =>
+  import('./admin/AdminSections').then((m) => ({ default: m.CustomersView })),
+);
+const DiscountsView = lazy(() =>
+  import('./admin/AdminSections').then((m) => ({ default: m.DiscountsView })),
+);
+const MarketingView = lazy(() =>
+  import('./admin/AdminSections').then((m) => ({ default: m.MarketingView })),
+);
+const OrdersView = lazy(() =>
+  import('./admin/AdminSections').then((m) => ({ default: m.OrdersView })),
+);
+const OrderStatusPill = lazy(() =>
+  import('./admin/AdminSections').then((m) => ({ default: m.OrderStatusPill })),
+);
+const ProductsView = lazy(() =>
+  import('./admin/AdminSections').then((m) => ({ default: m.ProductsView })),
+);
+const SettingsView = lazy(() =>
+  import('./admin/AdminSections').then((m) => ({ default: m.SettingsView })),
+);
+const SupportView = lazy(() =>
+  import('./admin/AdminSections').then((m) => ({ default: m.SupportView })),
+);
+
 type Screen = 'loading' | 'login' | 'ready';
+
+// Start the dashboard chunks while the login/workspace requests are in flight.
+const loadDashboardViews = () => Promise.all([import('./admin/AdminSections'), import('./admin/AdminCharts')]);
 
 function goHome() {
   if (window.location.pathname.endsWith('/admin')) {
@@ -81,7 +118,9 @@ function goHome() {
 }
 
 export function AdminPage() {
-  const [screen, setScreen] = useState<Screen>('loading');
+  const [screen, setScreen] = useState<Screen>(() =>
+    adminApi.hasToken() ? 'loading' : 'login',
+  );
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
@@ -142,10 +181,10 @@ export function AdminPage() {
   };
 
   useEffect(() => {
-    adminApi
-      .checkSession()
-      .then(() => loadWorkspace())
-      .catch(() => setScreen('login'));
+    // The workspace request authenticates too, so skip the extra session round trip.
+    if (!adminApi.hasToken()) return;
+    void loadDashboardViews();
+    loadWorkspace().catch(() => setScreen('login'));
   }, []);
 
   useEffect(() => {
@@ -163,6 +202,7 @@ export function AdminPage() {
     e.preventDefault();
     setLoginError('');
     try {
+      void loadDashboardViews();
       await adminApi.login(username, password);
       setPassword('');
       await loadWorkspace();
@@ -1019,6 +1059,7 @@ export function AdminPage() {
 
         {/* Main View Area */}
         <main className="flex-1 px-4 sm:px-6 lg:px-7 py-5 max-w-[1440px] w-full mx-auto">
+          <Suspense fallback={null}>
           {section === 'dashboard' ? (
             <div className="space-y-4">
               {/* Row 1: Welcome Hero + Nature's Care Banner */}
@@ -1446,6 +1487,7 @@ export function AdminPage() {
               onCreateTicket={handleCreateTicket}
             />
           )}
+          </Suspense>
         </main>
       </div>
 
@@ -1461,6 +1503,7 @@ export function AdminPage() {
       ) : null}
 
       {/* Modals */}
+      <Suspense fallback={null}>
       {productModal.open ? (
         <ProductModal
           product={productModal.item}
@@ -1522,6 +1565,7 @@ export function AdminPage() {
           onSave={handleSaveCampaign}
         />
       ) : null}
+      </Suspense>
     </div>
   );
 }
