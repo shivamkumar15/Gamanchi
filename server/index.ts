@@ -696,8 +696,20 @@ app.use('/api', (_req, res) => {
 
 if (isProd) {
   const dist = path.resolve(process.cwd(), 'dist');
-  app.use(express.static(dist));
-  app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+  const hashedAssets = `${path.join(dist, 'assets')}${path.sep}`;
+  app.use(
+    express.static(dist, {
+      setHeaders(res, filePath) {
+        if (filePath.startsWith(hashedAssets)) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        }
+      },
+    }),
+  );
+  app.get('*', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    return res.sendFile(path.join(dist, 'index.html'));
+  });
 }
 
 app.listen(port, () => {

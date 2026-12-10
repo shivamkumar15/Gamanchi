@@ -68,6 +68,7 @@ export default function App() {
               alt=""
               className={`hero-bg-img${idx === slideIdx ? ' is-active' : ''}`}
               loading={idx === 0 ? 'eager' : 'lazy'}
+              fetchPriority={idx === 0 ? 'high' : 'low'}
               decoding="async"
             />
           ))}

@@ -1,11 +1,15 @@
-import {useEffect, useState} from 'react';
+import {Suspense, lazy, useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {AdminPage} from './AdminPage.tsx';
 import App from './App.tsx';
 import {CartDrawer, CartProvider} from './Cart.tsx';
-import {CheckoutPage} from './components/CheckoutPage.tsx';
 import {AboutPage, ContactPage, ShopPage, SoapDetailPage, currentRoute} from './pages.tsx';
 import './index.css';
+
+// Admin and checkout are large and rarely the first page someone opens.
+const AdminPage = lazy(() => import('./AdminPage.tsx').then((m) => ({default: m.AdminPage})));
+const CheckoutPage = lazy(() =>
+  import('./components/CheckoutPage.tsx').then((m) => ({default: m.CheckoutPage})),
+);
 
 function resolveRoute(): string {
   if (new URLSearchParams(window.location.search).has('cf_order_id')) {
@@ -48,8 +52,18 @@ function RoutedApp() {
   if (route === 'about') return <AboutPage />;
   if (route === 'contact') return <ContactPage />;
   if (route === 'shop') return <ShopPage />;
-  if (route === 'checkout') return <CheckoutPage />;
-  if (route === 'admin') return <AdminPage />;
+  if (route === 'checkout')
+    return (
+      <Suspense fallback={null}>
+        <CheckoutPage />
+      </Suspense>
+    );
+  if (route === 'admin')
+    return (
+      <Suspense fallback={null}>
+        <AdminPage />
+      </Suspense>
+    );
   return <App />;
 }
 
