@@ -8,11 +8,12 @@ import {
   LotusOrbitEmblem,
   StoryBranchArt,
 } from './components/BotanicalArt';
+import { ResponsivePicture } from './components/ResponsivePicture';
 import { useContent } from './lib/content';
 import {
-  EDITORIAL_IMAGES,
   ESSENTIAL_BARS,
   HERO_SLIDES,
+  RESPONSIVE_EDITORIAL_IMAGES,
   SCENT_NODES,
   type EssentialBar,
   type ScentNode,
@@ -73,12 +74,10 @@ export default function App() {
         <div className="hero-media" aria-hidden="true">
           {HERO_SLIDES.map((slide, idx) =>
             idx === 0 || idx === slideIdx || slidesReady ? (
-              <img
+              <ResponsivePicture
                 key={slide.id}
-                src={slide.image}
+                sources={slide.responsiveImage}
                 alt=""
-                width={1280}
-                height={714}
                 className={`hero-bg-img${idx === slideIdx ? ' is-active' : ''}`}
                 loading="eager"
                 fetchPriority={idx === 0 ? 'high' : 'low'}
@@ -179,7 +178,7 @@ export default function App() {
                 <article className="essential-card" key={bar.id}>
                   <div className="essential-arch">
                     <a href={`#/soap/${bar.slug}`} className="essential-arch-link" aria-label={`View ${bar.title}`}>
-                      <img src={bar.image} alt={bar.alt} width={800} height={534} loading="lazy" decoding="async" />
+                      <ResponsivePicture sources={bar.responsiveImage} alt={bar.alt} loading="lazy" decoding="async" />
                     </a>
                     <button
                       type="button"
@@ -205,11 +204,9 @@ export default function App() {
       {/* 3. Made with Intention — 50/50 Editorial Story Split */}
       <section className="story-split" aria-label="Our craft and story">
         <div className="story-split-media">
-          <img
-            src={EDITORIAL_IMAGES.storyCraft}
+          <ResponsivePicture
+            sources={RESPONSIVE_EDITORIAL_IMAGES.storyCraft}
             alt="Small-batch handmade botanical soaps resting on travertine with fresh tulsi and blossoms"
-            width={1000}
-            height={750}
             loading="lazy"
             decoding="async"
           />
@@ -235,13 +232,11 @@ export default function App() {
 
       {/* 4. Dark Botanical Quiz & Explore by Scent */}
       <section id="find-your-soap" className="quiz-scent-section">
-        <img
-          src={EDITORIAL_IMAGES.darkBotanicalBg}
+        <ResponsivePicture
+          sources={RESPONSIVE_EDITORIAL_IMAGES.darkBotanicalBg}
           alt=""
           className="quiz-scent-bg"
           aria-hidden="true"
-          width={1200}
-          height={670}
           loading="lazy"
           decoding="async"
         />

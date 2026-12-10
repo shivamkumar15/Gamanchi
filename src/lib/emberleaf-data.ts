@@ -41,7 +41,7 @@ export const BRAND_INFO = {
   tagline: '100% NATURAL SOAPS · ALL SKIN TYPES',
   story:
     'Inspired by age-old Indian rituals and remedies — pure, honest, chemical-free soaps crafted to preserve timeless skincare traditions.',
-  logoSrc: withBase('/assets/gamanchis-logo-nav.png'),
+  logoSrc: withBase('/assets/gamanchis-logo-nav.webp'),
   logoAspect: 579 / 326,
   websiteUrl: 'https://gamanchis.com/',
   contactUrl: 'https://gamanchis.com/pages/contact',

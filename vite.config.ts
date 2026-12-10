@@ -11,8 +11,8 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
-      // Preload the LCP hero image and primary latin fonts directly in index.html
-      // so downloads begin in parallel with JS/CSS instead of waiting for React mount.
+      // Preload the LCP hero image (responsive AVIF srcset) and above-the-fold fonts
+      // directly in index.html so downloads begin in parallel with JS/CSS.
       {
         name: 'preload-lcp-assets',
         apply: 'build',
@@ -26,20 +26,13 @@ export default defineConfig(() => {
               attrs: Record<string, string | boolean>;
               injectTo: 'head';
             }> = [];
+            const heroAvif: Array<{ width: number; href: string }> = [];
             for (const fileName of Object.keys(bundle)) {
-              if (/^assets\/hero-kesar-[^/]+\.webp$/.test(fileName)) {
-                tags.push({
-                  tag: 'link',
-                  attrs: {
-                    rel: 'preload',
-                    as: 'image',
-                    href: `/${fileName}`,
-                    fetchpriority: 'high',
-                  },
-                  injectTo: 'head',
-                });
+              const avifMatch = /^assets\/hero-kesar-(640|960|1280)-[^/]+\.avif$/.exec(fileName);
+              if (avifMatch) {
+                heroAvif.push({ width: Number(avifMatch[1]), href: `/${fileName}` });
               } else if (
-                /^assets\/cormorant-garamond-latin-(?:400|500)-normal-[^/]+\.woff2$/.test(fileName)
+                /^assets\/cormorant-garamond-400(?:-italic)?-[^/]+\.woff2$/.test(fileName)
               ) {
                 tags.push({
                   tag: 'link',
@@ -53,6 +46,21 @@ export default defineConfig(() => {
                   injectTo: 'head',
                 });
               }
+            }
+            if (heroAvif.length > 0) {
+              heroAvif.sort((a, b) => a.width - b.width);
+              tags.push({
+                tag: 'link',
+                attrs: {
+                  rel: 'preload',
+                  as: 'image',
+                  type: 'image/avif',
+                  imagesrcset: heroAvif.map((entry) => `${entry.href} ${entry.width}w`).join(', '),
+                  imagesizes: '100vw',
+                  fetchpriority: 'high',
+                },
+                injectTo: 'head',
+              });
             }
             return tags;
           },

@@ -9,12 +9,22 @@ function isValidContent(data: unknown): data is EditableContent {
   return Boolean(candidate.brand && candidate.soaps && candidate.ingredientLabels && candidate.images);
 }
 
+function normalizeContent(data: EditableContent): EditableContent {
+  if (data.images.logo === '/assets/gamanchis-logo-nav.png') {
+    return {
+      ...data,
+      images: { ...data.images, logo: DEFAULT_CONTENT.images.logo },
+    };
+  }
+  return data;
+}
+
 function readStoredContent(): EditableContent {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_CONTENT;
     const parsed: unknown = JSON.parse(raw);
-    return isValidContent(parsed) ? parsed : DEFAULT_CONTENT;
+    return isValidContent(parsed) ? normalizeContent(parsed) : DEFAULT_CONTENT;
   } catch {
     return DEFAULT_CONTENT;
   }
@@ -33,14 +43,15 @@ function getInitialContent(): EditableContent {
 }
 
 export function setCachedContent(next: EditableContent): void {
-  cachedContent = next;
+  const normalized = normalizeContent(next);
+  cachedContent = normalized;
   hasFetched = true;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
   } catch {
     // Ignore quota or private-browsing storage errors.
   }
-  for (const listener of listeners) listener(next);
+  for (const listener of listeners) listener(normalized);
 }
 
 function loadRemoteContent(): Promise<EditableContent> {
@@ -50,8 +61,9 @@ function loadRemoteContent(): Promise<EditableContent> {
     .then((data: unknown) => {
       hasFetched = true;
       if (isValidContent(data)) {
-        setCachedContent(data);
-        return data;
+        const normalized = normalizeContent(data);
+        setCachedContent(normalized);
+        return normalized;
       }
       return getInitialContent();
     })

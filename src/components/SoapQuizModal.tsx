@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, RotateCcw, Sparkles, X } from 'lucide-react';
 import { useCart } from '../Cart';
-import { COMBO_OFFER, ESSENTIAL_BARS, QUIZ_STEPS } from '../lib/editorial-data';
+import { COMBO_OFFER, QUIZ_STEPS } from '../lib/editorial-catalog';
+import { ESSENTIAL_BARS } from '../lib/editorial-data';
 import { formatPrice } from '../lib/shopify';
 
 export function SoapQuizModal({

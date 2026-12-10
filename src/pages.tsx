@@ -2,9 +2,11 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { useCart } from './Cart';
 import { PageShell } from './Layout';
+import { ResponsivePicture, type ResponsiveImageSources } from './components/ResponsivePicture';
 import { type IngredientId, type LabelId } from './lib/emberleaf-data';
 import { DEFAULT_CONTENT } from './lib/editable-content';
-import { BUNDLES, EDITORIAL_IMAGES, findSoapDetail, type BundleOffer } from './lib/editorial-data';
+import { BUNDLES, findSoapDetail, type BundleOffer } from './lib/editorial-catalog';
+import { EDITORIAL_IMAGES, RESPONSIVE_EDITORIAL_IMAGES } from './lib/editorial-data';
 import { useContent } from './lib/content';
 import { fetchCatalog, formatPrice, type ShopProduct } from './lib/shopify';
 
@@ -25,6 +27,7 @@ interface GroupedSoap {
   subtitle: string;
   notes: string;
   image: string;
+  responsiveImage: ResponsiveImageSources;
   variants: ShopProduct[];
 }
 
@@ -47,6 +50,7 @@ function buildTwoSoapGroups(products: ShopProduct[]): GroupedSoap[] {
       subtitle: 'Brightening · Warm Saffron',
       notes: 'Handcrafted with Kashmiri saffron, turmeric, gram flour & sandalwood oil.',
       image: EDITORIAL_IMAGES.soapKesar,
+      responsiveImage: RESPONSIVE_EDITORIAL_IMAGES.soapKesar,
       variants: kesarVariants.length
         ? kesarVariants
         : [
@@ -67,6 +71,7 @@ function buildTwoSoapGroups(products: ShopProduct[]): GroupedSoap[] {
       subtitle: 'Fresh · Tulsi & Neem',
       notes: 'Small-batch clarifying blend of cooling neem leaf & sacred tulsi for gentle daily balance.',
       image: EDITORIAL_IMAGES.soapNeem,
+      responsiveImage: RESPONSIVE_EDITORIAL_IMAGES.soapNeem,
       variants: neemVariants.length
         ? neemVariants
         : [
@@ -101,7 +106,11 @@ function TwoSoapShopCard({ soap }: { soap: GroupedSoap }) {
     <article className="shop-arch-card">
       <div className="shop-arch-frame">
         <a href={`#/soap/${soap.slug}`} aria-label={`View ${soap.title} details`}>
-          <img src={soap.image} alt={`${soap.title} handmade natural soap`} decoding="async" />
+          <ResponsivePicture
+            sources={soap.responsiveImage}
+            alt={`${soap.title} handmade natural soap`}
+            decoding="async"
+          />
         </a>
       </div>
       <div className="shop-card-body">
@@ -176,11 +185,11 @@ function BundleCard({ bundle }: { bundle: BundleOffer }) {
       {preview ? (
         <div className="bundle-mix-preview" aria-hidden="true">
           {preview.map((src, idx) => (
-            <img key={idx} src={src} alt="" loading="lazy" decoding="async" />
+            <img key={idx} src={src} alt="" width={160} height={107} loading="lazy" decoding="async" />
           ))}
         </div>
       ) : (
-        <img src={bundle.image} alt={bundle.alt} loading="lazy" decoding="async" />
+        <ResponsivePicture sources={bundle.responsiveImage} alt={bundle.alt} loading="lazy" decoding="async" />
       )}
       <h3>{bundle.name}</h3>
       <p>{bundle.subtitle}</p>
@@ -324,7 +333,7 @@ export function SoapDetailPage({ slug }: { slug: string }) {
       <p className="info-eyebrow">THE COLLECTION · {detail.weight}</p>
       <div className="soap-detail">
         <div className="soap-detail-media">
-          <img src={detail.image} alt={detail.alt} decoding="async" />
+          <ResponsivePicture sources={detail.responsiveImage} alt={detail.alt} decoding="async" />
         </div>
         <div className="soap-detail-info">
           <h1 className="info-title soap-detail-name">{detail.name}</h1>
@@ -411,9 +420,10 @@ export function AboutPage() {
 
       <div className="about-hero-split">
         <div className="about-photo-frame">
-          <img
-            src={EDITORIAL_IMAGES.storyCraft}
+          <ResponsivePicture
+            sources={RESPONSIVE_EDITORIAL_IMAGES.storyCraft}
             alt="Handcrafted sage botanical soap bars resting on travertine with fresh tulsi leaves"
+            decoding="async"
           />
         </div>
         <div className="about-philosophy">
