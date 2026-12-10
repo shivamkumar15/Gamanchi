@@ -1,5 +1,6 @@
 // Cashfree Payment Gateway v3 client & checkout finalization (Node & Cloudflare Workers compatible).
 import type { AdminOrder, AdminStoreState, OrderLineItem } from '../src/lib/admin-types';
+import { validateIndianPhone, validateShippingAddress } from '../src/lib/address';
 import { BUNDLE_MIXES, FALLBACK_CATALOG, HANDLING_AND_OTHER_FEE } from '../src/lib/shopify';
 
 export type CashfreeMode = 'sandbox' | 'production';
@@ -176,32 +177,29 @@ export function parseCheckoutInput(
   if (!raw || typeof raw !== 'object') return { error: 'Invalid checkout payload.' };
   const body = raw as Record<string, unknown>;
 
-  const customerName = clean(body.customerName, 120);
-  if (!customerName) return { error: 'Full name is required.' };
-
+  const customerName = clean(body.customerName, 120) ?? '';
   const customerEmail = clean(body.customerEmail, 160);
   if (!customerEmail || !/^\S+@\S+\.\S+$/.test(customerEmail)) {
     return { error: 'A valid email address is required.' };
   }
 
-  const phone = clean(body.phone, 15)?.replace(/[\s-]/g, '') ?? '';
-  if (!/^\d{10}$/.test(phone)) {
-    return { error: 'A valid 10-digit Indian mobile number is required.' };
-  }
+  const phone = optStr(body.phone, 15).replace(/[\s-]/g, '');
+  const phoneError = validateIndianPhone(phone);
+  if (phoneError) return { error: phoneError };
 
-  const shippingAddress = clean(body.shippingAddress, 300);
-  if (!shippingAddress) return { error: 'Delivery street address is required.' };
+  const shippingAddress = optStr(body.shippingAddress, 300);
+  const shippingCity = optStr(body.shippingCity, 80);
+  const shippingState = optStr(body.shippingState, 80);
+  const postcode = optStr(body.postcode, 10);
 
-  const shippingCity = clean(body.shippingCity, 80);
-  if (!shippingCity) return { error: 'Delivery city is required.' };
-
-  const shippingState = clean(body.shippingState, 80);
-  if (!shippingState) return { error: 'Delivery state is required.' };
-
-  const postcode = clean(body.postcode, 10)?.trim() ?? '';
-  if (!/^\d{6}$/.test(postcode)) {
-    return { error: 'A valid 6-digit PIN code is required.' };
-  }
+  const addressError = validateShippingAddress({
+    customerName,
+    shippingAddress,
+    shippingCity,
+    shippingState,
+    postcode,
+  });
+  if (addressError) return { error: addressError };
 
   const { quote, error } = quoteCheckout(state, body.items, body.discountCode);
   if (!quote) return { error: error ?? 'Invalid cart items.' };

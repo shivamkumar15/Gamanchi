@@ -4,7 +4,7 @@ import {AdminPage} from './AdminPage.tsx';
 import App from './App.tsx';
 import {CartDrawer, CartProvider} from './Cart.tsx';
 import {CheckoutPage} from './components/CheckoutPage.tsx';
-import {AboutPage, ContactPage, ShopPage, currentRoute} from './pages.tsx';
+import {AboutPage, ContactPage, ShopPage, SoapDetailPage, currentRoute} from './pages.tsx';
 import './index.css';
 
 function resolveRoute(): string {
@@ -29,19 +29,22 @@ function RoutedApp() {
 
   useEffect(() => {
     document.title =
-      route === 'about'
-        ? "About Us — Gamanchi's"
-        : route === 'contact'
-          ? "Contact Us — Gamanchi's"
-          : route === 'shop'
-            ? "Shop — Gamanchi's"
-            : route === 'checkout'
-              ? "Checkout — Gamanchi's"
-              : route === 'admin'
-                ? "Admin — Gamanchi's"
-                : "Gamanchi's — 100% Natural Soaps";
+      route.startsWith('soap/')
+        ? "Soap Details — Gamanchi's"
+        : route === 'about'
+          ? "About Us — Gamanchi's"
+          : route === 'contact'
+            ? "Contact Us — Gamanchi's"
+            : route === 'shop'
+              ? "Shop — Gamanchi's"
+              : route === 'checkout'
+                ? "Checkout — Gamanchi's"
+                : route === 'admin'
+                  ? "Admin — Gamanchi's"
+                  : "Gamanchi's — 100% Natural Soaps";
   }, [route]);
 
+  if (route.startsWith('soap/')) return <SoapDetailPage slug={route.slice('soap/'.length)} />;
   if (route === 'about') return <AboutPage />;
   if (route === 'contact') return <ContactPage />;
   if (route === 'shop') return <ShopPage />;

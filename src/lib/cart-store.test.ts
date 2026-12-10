@@ -36,7 +36,7 @@ test('quantity is capped and dropping to zero removes the line', () => {
 test('count and total follow quantities', () => {
   const items = addItem(addItem([], soap), soap, 2);
   assert.equal(cartCount(items), 3);
-  assert.equal(cartTotal(items), 597);
+  assert.equal(cartTotal(items), 747);
 });
 
 test('stored carts reprice to the current catalog', () => {

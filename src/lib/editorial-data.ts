@@ -68,12 +68,13 @@ export const HERO_SLIDES: readonly HeroSlide[] = [
     image: heroNeem,
     alt: "Gamanchi's Neem Calm herbal soap bars on travertine stone with fresh tulsi and neem leaves",
     ctaLabel: 'EXPLORE NEEM CALM',
-    ctaHref: '#/shop',
+    ctaHref: '#/soap/tulsi-neem-calm',
   },
 ];
 
 export interface EssentialBar {
   id: string;
+  slug: string;
   soapKey: 'soap_l' | 'soap_r';
   variantId: string;
   title: string;
@@ -90,6 +91,7 @@ export interface EssentialBar {
 export const ESSENTIAL_BARS: readonly EssentialBar[] = [
   {
     id: 'kesar-haldi',
+    slug: 'kesar-haldi-glow',
     soapKey: 'soap_l',
     variantId: '47792332570864',
     title: 'Kesar Haldi',
@@ -98,12 +100,13 @@ export const ESSENTIAL_BARS: readonly EssentialBar[] = [
     price: 249,
     regularPrice: 299,
     image: soapKesar,
-    alt: 'Gamanchi\u2019s Kesar Haldi Glow natural soap bar with saffron, turmeric and jasmine',
+    alt: 'Gamanchi\u2019s Kesar Haldi Glow natural soap bar with saffron, turmeric and gram flour',
     scentKey: 'warm',
-    notes: 'Warm Kashmiri saffron, golden wild turmeric & soothing botanical oils.',
+    notes: 'Kashmiri saffron, turmeric, gram flour & sandalwood oil.',
   },
   {
     id: 'neem-calm',
+    slug: 'tulsi-neem-calm',
     soapKey: 'soap_r',
     variantId: '47803195523312',
     title: 'Neem Calm',
@@ -112,11 +115,103 @@ export const ESSENTIAL_BARS: readonly EssentialBar[] = [
     price: 249,
     regularPrice: 299,
     image: soapNeem,
-    alt: 'Gamanchi\u2019s Tulsi Neem Calm natural soap bar with tulsi and neem leaves',
+    alt: 'Gamanchi\u2019s Tulsi Neem Calm natural soap bar with tulsi, neem and red sandalwood',
     scentKey: 'fresh',
-    notes: 'Crisp crushed holy basil, cooling neem leaf & morning dew clarity.',
+    notes: 'Holy basil, cooling neem leaf & red sandalwood.',
   },
 ];
+
+export interface SoapDetail {
+  slug: string;
+  soapKey: 'soap_l' | 'soap_r';
+  name: string;
+  tagline: string;
+  weight: string;
+  image: string;
+  alt: string;
+  variantId: string;
+  about: string;
+  benefits: readonly string[];
+  ingredients: readonly string[];
+  howToUse: readonly string[];
+  shipping: readonly string[];
+}
+
+export const SOAP_DETAILS: readonly SoapDetail[] = [
+  {
+    slug: 'kesar-haldi-glow',
+    soapKey: 'soap_l',
+    name: 'Kesar Haldi Glow',
+    tagline: 'Brightening · Warm Saffron',
+    weight: '100 g',
+    image: soapKesar,
+    alt: "Gamanchi's Kesar Haldi Glow natural soap bar with saffron, turmeric, gram flour and sandalwood oil",
+    variantId: '47792332570864',
+    about:
+      'A haldi-and-besan bathing ritual pressed into a bar. Kashmiri saffron, turmeric and gram flour come together with sandalwood oil to soften the skin and leave a warm golden glow behind.',
+    benefits: [
+      'Brightens the look of dull, uneven skin',
+      'Gram flour gently smooths and softens',
+      'Leaves skin nourished, not stripped',
+      'Gentle enough for everyday bathing',
+    ],
+    ingredients: [
+      'Saponified plant oils',
+      'Kashmiri saffron (kesar)',
+      'Turmeric (haldi)',
+      'Gram flour (besan)',
+      'Sandalwood oil',
+    ],
+    howToUse: [
+      'Lather the bar on wet skin.',
+      'Rinse well with water.',
+      'Let the bar dry between uses.',
+    ],
+    shipping: [
+      'Dispatched within 1–2 working days via Shiprocket.',
+      'Free shipping on orders above ₹699.',
+      'Returns accepted within 7 days for unopened bars.',
+    ],
+  },
+  {
+    slug: 'tulsi-neem-calm',
+    soapKey: 'soap_r',
+    name: 'Tulsi Neem Calm',
+    tagline: 'Fresh · Botanical Clarity',
+    weight: '100 g',
+    image: soapNeem,
+    alt: "Gamanchi's Tulsi Neem Calm natural soap bar with tulsi, neem and red sandalwood",
+    variantId: '47803195523312',
+    about:
+      'An everyday bathing bar with tulsi, neem and red sandalwood. Fresh and herbal rather than sharp, it cleanses gently and leaves skin feeling calm and clean.',
+    benefits: [
+      'Clarifies blemish-prone and oily skin',
+      'Soothes irritation with cooling neem',
+      'Balances without over-drying',
+      'A clean, green herbal scent',
+    ],
+    ingredients: [
+      'Saponified plant oils',
+      'Holy basil (tulsi) leaf',
+      'Neem leaf',
+      'Red sandalwood',
+    ],
+    howToUse: [
+      'Lather the bar on wet skin.',
+      'Rinse well with water.',
+      'Let the bar dry between uses.',
+    ],
+    shipping: [
+      'Dispatched within 1–2 working days via Shiprocket.',
+      'Free shipping on orders above ₹699.',
+      'Returns accepted within 7 days for unopened bars.',
+    ],
+  },
+];
+
+export function findSoapDetail(slug: string): SoapDetail | undefined {
+  return SOAP_DETAILS.find((soap) => soap.slug === slug);
+}
 
 export interface BundleOffer {
   variantId: string;
@@ -207,7 +302,7 @@ export const SCENT_NODES: readonly ScentNode[] = [
     key: 'floral',
     label: 'Floral',
     image: scentFloral,
-    botanicals: 'White Jasmine & Saffron Petal',
+    botanicals: 'Saffron & Warm Sandalwood',
     recommendedTitle: 'Kesar Haldi',
     variantId: '47792332570864',
   },
@@ -254,7 +349,7 @@ export const QUIZ_STEPS: readonly QuizStep[] = [
     question: 'Which botanical aroma feels like home?',
     subtitle: 'Step 2 of 3 · Scent Mood',
     options: [
-      { id: 'spice', label: 'Warm Saffron & Wild Turmeric', detail: 'Earthy, golden, comforting warmth', tag: 'kesar' },
+      { id: 'spice', label: 'Warm Saffron & Turmeric', detail: 'Earthy, golden, comforting warmth', tag: 'kesar' },
       { id: 'leaf', label: 'Crisp Tulsi & Garden Neem', detail: 'Fresh, green, cooling clarity', tag: 'neem' },
       { id: 'duo', label: 'Golden Glow + Herbal Calm', detail: 'Alternating rituals from day to night', tag: 'combo' },
     ],

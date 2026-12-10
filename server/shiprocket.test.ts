@@ -1,11 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDefaultAdminStore } from './admin-store';
+import type { AdminOrder } from '../src/lib/admin-types';
 import { createShipment } from './shiprocket';
 
 const originalFetch = globalThis.fetch;
 const config = { email: 'store@example.com', password: 'secret', pickupLocation: 'Warehouse' };
 const address = { postcode: '400001', state: 'Maharashtra', phone: '9876543210' };
+
+const makeOrder = (): AdminOrder => ({
+  id: 'SOA90001',
+  customerId: 'cust-test',
+  customerName: 'Ananya Deshmukh',
+  customerEmail: 'ananya@example.com',
+  customerPhone: '9876543210',
+  shippingCity: 'Mumbai',
+  shippingState: 'Maharashtra',
+  shippingPostcode: '400001',
+  shippingAddress: '14B Pali Hill, Bandra West',
+  items: [{ productId: 'prod-kesar-haldi', name: 'Kesar Haldi Glow', qty: 1, price: 249, image: '' }],
+  subtotal: 249,
+  handlingFee: 0,
+  discountCode: null,
+  discountAmount: 0,
+  total: 249,
+  status: 'Processing',
+  paymentMethod: 'UPI',
+  notes: '',
+  createdAt: '2026-12-04T14:20:00.000Z',
+});
 
 test('createShipment logs in, posts the mapped order and returns tracking ids', async () => {
   const calls: Array<{ url: string; init: RequestInit }> = [];
@@ -18,7 +40,7 @@ test('createShipment logs in, posts the mapped order and returns tracking ids', 
     return new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } });
   }) as typeof fetch;
   try {
-    const order = createDefaultAdminStore().orders[0];
+    const order = makeOrder();
     const shipment = await createShipment(config, order, address);
     assert.equal(shipment.shipmentId, '42');
     assert.equal(shipment.awb, 'SR123456');
@@ -54,7 +76,7 @@ test('createShipment rejects bad addresses before calling Shiprocket', async () 
   }) as typeof fetch;
   try {
     await assert.rejects(
-      createShipment(config, createDefaultAdminStore().orders[0], { ...address, postcode: '123' }),
+      createShipment(config, makeOrder(), { ...address, postcode: '123' }),
       /6-digit delivery PIN/,
     );
     assert.equal(called, false);
@@ -72,7 +94,7 @@ test('createShipment surfaces detailed Shiprocket error messages', async () => {
   }) as typeof fetch;
   try {
     await assert.rejects(
-      createShipment(config, createDefaultAdminStore().orders[0], address),
+      createShipment(config, makeOrder(), address),
       /Duplicate order ID/,
     );
   } finally {
@@ -101,7 +123,7 @@ test('createShipment auto-resolves single Shiprocket pickup location on mismatch
     return new Response(JSON.stringify({ shipment_id: 99, awb_code: 'AWB99' }), { status: 200 });
   }) as typeof fetch;
   try {
-    const shipment = await createShipment(config, createDefaultAdminStore().orders[0], address);
+    const shipment = await createShipment(config, makeOrder(), address);
     assert.deepEqual(seenPickups, ['Warehouse', 'Home']);
     assert.equal(shipment.shipmentId, '99');
     assert.equal(shipment.awb, 'AWB99');
@@ -128,7 +150,7 @@ test('createShipment lists valid pickup locations when multiple exist and none m
   }) as typeof fetch;
   try {
     await assert.rejects(
-      createShipment(config, createDefaultAdminStore().orders[0], address),
+      createShipment(config, makeOrder(), address),
       /Valid Shiprocket nicknames: Home, Office/,
     );
   } finally {

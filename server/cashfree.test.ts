@@ -75,7 +75,16 @@ test('parseCheckoutInput rejects invalid Indian phone numbers and PIN codes', ()
   };
 
   assert.match(parseCheckoutInput(state, { ...base, phone: '12345' }).error ?? '', /10-digit/);
+  assert.match(parseCheckoutInput(state, { ...base, phone: '9999999999' }).error ?? '', /real 10-digit/);
   assert.match(parseCheckoutInput(state, { ...base, postcode: '4000' }).error ?? '', /6-digit/);
+  assert.match(parseCheckoutInput(state, { ...base, postcode: '123456' }).error ?? '', /real 6-digit PIN/);
+  assert.match(parseCheckoutInput(state, { ...base, shippingState: 'Kerala' }).error ?? '', /does not belong/);
+  assert.match(parseCheckoutInput(state, { ...base, customerName: 'asdf' }).error ?? '', /full name/);
+  assert.match(parseCheckoutInput(state, { ...base, shippingCity: 'qwerty' }).error ?? '', /city/);
+  assert.match(
+    parseCheckoutInput(state, { ...base, shippingAddress: 'random' }).error ?? '',
+    /street address/,
+  );
   const ok = parseCheckoutInput(state, base);
   assert.ok(ok.pending);
   assert.match(ok.pending.cfOrderId, /^GAM_/);
@@ -95,6 +104,8 @@ test('bundle variants price at the advertised offers', () => {
 
 test('chosen bundle mix charges the pack price and deducts those bars', () => {
   const state = createDefaultAdminStore();
+  state.products.find((p) => p.id === 'prod-kesar-haldi')!.stock = 10;
+  state.products.find((p) => p.id === 'prod-neem-calm')!.stock = 10;
   const beforeKesar = state.products.find((p) => p.id === 'prod-kesar-haldi')!.stock;
   const beforeNeem = state.products.find((p) => p.id === 'prod-neem-calm')!.stock;
 
@@ -171,6 +182,8 @@ test('verifyCashfreeWebhookSignature validates HMAC-SHA256 signatures strictly',
 
 test('finalizePaidCheckout deducts stock, records shipping metadata, and stays idempotent', () => {
   const state = createDefaultAdminStore();
+  state.products.find((p) => p.id === 'prod-kesar-haldi')!.stock = 10;
+  state.products.find((p) => p.id === 'prod-neem-calm')!.stock = 10;
   const initialKesarStock = state.products.find((p) => p.id === 'prod-kesar-haldi')!.stock;
   const initialNeemStock = state.products.find((p) => p.id === 'prod-neem-calm')!.stock;
 

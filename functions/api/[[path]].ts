@@ -24,6 +24,7 @@ import {
   type CashfreeConfig,
   type PendingCheckout,
 } from '../../server/cashfree';
+import { verifyPostalCode } from '../../server/pincode';
 import { createShipment, syncOrderToShiprocket, type ShipInput } from '../../server/shiprocket';
 import {
   getShiprocketCollections,
@@ -228,6 +229,8 @@ async function handleCheckout(ctx: Context): Promise<Response | null> {
     const state = normalizeAdminStore(await getJson(env, 'admin-store'));
     const { pending, error } = parseCheckoutInput(state, await request.json().catch(() => null));
     if (!pending) return json({ error: error ?? 'Invalid checkout details.' }, 400);
+    const pinError = await verifyPostalCode(pending);
+    if (pinError) return json({ error: pinError }, 400);
     await putJson(env, `checkout:${pending.cfOrderId}`, pending);
     const siteOrigin = request.headers.get('origin') ?? new URL(request.url).origin;
     try {

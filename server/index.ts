@@ -24,6 +24,7 @@ import {
   verifyCashfreeWebhookSignature,
   type CashfreeConfig,
 } from './cashfree';
+import { verifyPostalCode } from './pincode';
 import { createShipment, syncOrderToShiprocket, type ShipInput } from './shiprocket';
 import {
   getShiprocketCollections,
@@ -574,6 +575,11 @@ app.post('/api/checkout/create-order', async (req, res) => {
   const { pending, error } = parseCheckoutInput(state, req.body);
   if (!pending) {
     res.status(400).json({ error: error ?? 'Invalid checkout details.' });
+    return;
+  }
+  const pinError = await verifyPostalCode(pending);
+  if (pinError) {
+    res.status(400).json({ error: pinError });
     return;
   }
   saveCheckout(pending);

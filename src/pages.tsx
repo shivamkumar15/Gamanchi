@@ -5,7 +5,7 @@ import { SearchOverlay } from './components/SearchOverlay';
 import { SoapQuizModal } from './components/SoapQuizModal';
 import { type IngredientId, type LabelId } from './lib/emberleaf-data';
 import { DEFAULT_CONTENT } from './lib/editable-content';
-import { BUNDLES, EDITORIAL_IMAGES, type BundleOffer } from './lib/editorial-data';
+import { BUNDLES, EDITORIAL_IMAGES, findSoapDetail, type BundleOffer } from './lib/editorial-data';
 import { useContent } from './lib/content';
 import { fetchCatalog, formatPrice, type ShopProduct } from './lib/shopify';
 
@@ -232,6 +232,7 @@ export function PageShell({ children }: { children: ReactNode }) {
 
 interface GroupedSoap {
   id: 'kesar-haldi' | 'neem-calm';
+  slug: string;
   title: string;
   subtitle: string;
   notes: string;
@@ -253,9 +254,10 @@ function buildTwoSoapGroups(products: ShopProduct[]): GroupedSoap[] {
   return [
     {
       id: 'kesar-haldi',
+      slug: 'kesar-haldi-glow',
       title: 'Kesar Haldi',
       subtitle: 'Brightening · Warm Saffron',
-      notes: 'Handcrafted with Kashmiri saffron, golden wild turmeric & nourishing botanical oils.',
+      notes: 'Handcrafted with Kashmiri saffron, turmeric, gram flour & sandalwood oil.',
       image: EDITORIAL_IMAGES.soapKesar,
       variants: kesarVariants.length
         ? kesarVariants
@@ -272,6 +274,7 @@ function buildTwoSoapGroups(products: ShopProduct[]): GroupedSoap[] {
     },
     {
       id: 'neem-calm',
+      slug: 'tulsi-neem-calm',
       title: 'Neem Calm',
       subtitle: 'Fresh · Tulsi & Neem',
       notes: 'Small-batch clarifying blend of cooling neem leaf & sacred tulsi for gentle daily balance.',
@@ -309,10 +312,14 @@ function TwoSoapShopCard({ soap }: { soap: GroupedSoap }) {
   return (
     <article className="shop-arch-card">
       <div className="shop-arch-frame">
-        <img src={soap.image} alt={`${soap.title} handmade natural soap`} decoding="async" />
+        <a href={`#/soap/${soap.slug}`} aria-label={`View ${soap.title} details`}>
+          <img src={soap.image} alt={`${soap.title} handmade natural soap`} decoding="async" />
+        </a>
       </div>
       <div className="shop-card-body">
-        <h2>{soap.title}</h2>
+        <h2>
+          <a href={`#/soap/${soap.slug}`}>{soap.title}</a>
+        </h2>
         <p className="shop-pack">{soap.subtitle}</p>
         <p className="shop-notes">{soap.notes}</p>
         {soap.variants.length > 1 ? (
@@ -425,7 +432,7 @@ function BundleCard({ bundle }: { bundle: BundleOffer }) {
 
 export function BundleOffers() {
   return (
-    <section className="bundle-offers" aria-label="Bundle offers">
+    <section id="gift-sets" className="bundle-offers" aria-label="Bundle offers">
       <div className="bundle-offers-head">
         <p className="info-eyebrow">BUNDLE &amp; SAVE</p>
         <h2>More bars, better value</h2>
@@ -492,6 +499,118 @@ export function ShopPage() {
       <div className="info-actions">
         <a className="pill-btn outline-dark" href="#/contact">
           QUESTIONS? CONTACT US <ArrowRight size={14} />
+        </a>
+      </div>
+    </PageShell>
+  );
+}
+
+export function SoapDetailPage({ slug }: { slug: string }) {
+  const detail = findSoapDetail(slug);
+  const content = useContent();
+  const { add } = useCart();
+
+  if (!detail) {
+    return (
+      <PageShell>
+        <p className="info-eyebrow">THE COLLECTION</p>
+        <h1 className="info-title">
+          This bar could not be <em>found.</em>
+        </h1>
+        <p className="info-lead">It may have been renamed or retired. Explore the current collection instead.</p>
+        <div className="info-actions">
+          <a className="pill-btn dark" href="#/shop">
+            EXPLORE THE COLLECTION <ArrowRight size={14} />
+          </a>
+        </div>
+      </PageShell>
+    );
+  }
+
+  const soap = content.soaps[detail.soapKey];
+  const price = soap.price;
+  const compareAt = soap.regularPrice;
+
+  return (
+    <PageShell>
+      <p className="info-eyebrow">THE COLLECTION · {detail.weight}</p>
+      <div className="soap-detail">
+        <div className="soap-detail-media">
+          <img src={detail.image} alt={detail.alt} decoding="async" />
+        </div>
+        <div className="soap-detail-info">
+          <h1 className="info-title soap-detail-name">{detail.name}</h1>
+          <p className="soap-detail-tagline">{detail.tagline}</p>
+          <p className="soap-detail-price">
+            {formatPrice(price)}
+            {compareAt > price ? <s>{formatPrice(compareAt)}</s> : null}
+            <span>{detail.weight}</span>
+          </p>
+
+          <button
+            type="button"
+            className="pill-btn dark soap-detail-add"
+            onClick={() =>
+              add({
+                variantId: detail.variantId,
+                title: `${detail.name} | ${soap.pack}`,
+                price,
+                compareAt,
+                image: detail.image,
+              })
+            }
+          >
+            ADD TO BAG
+          </button>
+          <a className="soap-detail-bundle" href="#/shop">
+            BUILD YOUR 3-PACK · {formatPrice(499)} <ArrowRight size={14} />
+          </a>
+          <p className="soap-detail-note">Free shipping above ₹699 · Dispatched in 1–2 working days</p>
+
+          <div className="soap-detail-accordions">
+            <details open>
+              <summary>About this soap</summary>
+              <p>{detail.about}</p>
+              <ul>
+                {detail.benefits.map((benefit) => (
+                  <li key={benefit}>{benefit}</li>
+                ))}
+              </ul>
+            </details>
+            <details>
+              <summary>Full ingredients</summary>
+              <ul>
+                {detail.ingredients.map((ingredient) => (
+                  <li key={ingredient}>{ingredient}</li>
+                ))}
+              </ul>
+            </details>
+            <details>
+              <summary>How to use</summary>
+              <ol>
+                {detail.howToUse.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+            </details>
+            <details>
+              <summary>Shipping &amp; returns</summary>
+              <ul>
+                {detail.shipping.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </details>
+          </div>
+        </div>
+      </div>
+
+      <div className="info-actions">
+        <a className="pill-btn outline-dark" href="#/shop">
+          BACK TO COLLECTION
+        </a>
+        <a className="pill-btn outline-dark" href="#/checkout">
+          GO TO CHECKOUT <ArrowRight size={14} />
         </a>
       </div>
     </PageShell>

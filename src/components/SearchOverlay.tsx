@@ -68,7 +68,11 @@ export function SearchOverlay({
               <div className="search-result-card" key={bar.id}>
                 <img src={bar.image} alt={bar.alt} />
                 <div className="search-result-info">
-                  <h4>{bar.title}</h4>
+                  <h4>
+                    <a href={`#/soap/${bar.slug}`} onClick={onClose}>
+                      {bar.title}
+                    </a>
+                  </h4>
                   <p>{bar.subtitle}</p>
                   <span>{formatPrice(bar.price)}</span>
                 </div>

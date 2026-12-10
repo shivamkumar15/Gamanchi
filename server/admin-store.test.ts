@@ -49,9 +49,22 @@ test('product upsert creates and edits products with validation', () => {
 test('createOrder deducts stock, applies valid discount, updates customer and status', () => {
   const state = createDefaultAdminStore();
   const targetProduct = state.products[0];
+  targetProduct.stock = 10;
   const initialStock = targetProduct.stock;
   const initialSold = targetProduct.sold;
-  const customer = state.customers[0];
+  const customer = upsertCustomer(state, {
+    name: 'Test Buyer',
+    email: 'buyer@example.com',
+    city: 'Mumbai',
+  });
+  assert.ok(customer);
+  const discount = upsertDiscount(state, {
+    code: 'RITUAL15',
+    type: 'percentage',
+    value: 15,
+    minOrder: 0,
+  });
+  assert.ok(discount);
   const initialOrders = customer.ordersCount;
 
   const order = createOrder(state, {

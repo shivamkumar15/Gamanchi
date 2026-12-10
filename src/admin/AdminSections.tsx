@@ -938,8 +938,9 @@ export function AnalyticsView({
   const series = state.salesSeries[timeframe];
   const peakPoint = series.reduce((best, p) => (p.revenue > best.revenue ? p : best), series[0]);
   const avgBucketRev = series.length > 0 ? Math.round(series.reduce((s, p) => s + p.revenue, 0) / series.length) : 0;
-  const totalStoreOrders = 1240 + state.orders.length;
-  const totalStoreRevenue = 239912 + state.orders.reduce((s, o) => s + o.total, 0);
+  const totalStoreOrders = state.orders.length;
+  const totalStoreRevenue = state.orders.reduce((s, o) => s + o.total, 0);
+  const deliveredOrders = state.orders.filter((o) => o.status === 'Delivered').length;
   const avgOrderVal = Math.round(totalStoreRevenue / Math.max(1, totalStoreOrders));
 
   const categoryTotals = state.products.reduce<Record<string, number>>((acc, p) => {
@@ -999,12 +1000,12 @@ export function AnalyticsView({
         <div className={`${cardCls} p-4`}>
           <p className="text-xs text-[#6f685d]">Total Store Orders</p>
           <p className="text-2xl font-bold text-[#232a1d] mt-1">{totalStoreOrders.toLocaleString('en-IN')}</p>
-          <p className="text-[11px] text-[#3c6831] mt-1">↑ 12.5% fulfillment rate</p>
+          <p className="text-[11px] text-[#3c6831] mt-1">{deliveredOrders} delivered</p>
         </div>
         <div className={`${cardCls} p-4`}>
           <p className="text-xs text-[#6f685d]">Average Order Value</p>
           <p className="text-2xl font-bold text-[#232a1d] mt-1">{formatINR(avgOrderVal)}</p>
-          <p className="text-[11px] text-[#3c6831] mt-1">↑ 6.2% with combo bundles</p>
+          <p className="text-[11px] text-[#3c6831] mt-1">Across {totalStoreOrders} orders</p>
         </div>
       </div>
 
@@ -1038,25 +1039,6 @@ export function AnalyticsView({
                 </div>
               </div>
             ))}
-          </div>
-
-          <div className="pt-3 border-t border-[#efe9de]">
-            <h3 className="text-xs font-semibold text-[#232a1d] mb-2">Store Conversion Funnel</h3>
-            <div className="space-y-1.5 text-xs">
-              {[
-                ['Storefront Sessions', '18,420', '100%'],
-                ['Added Soap to Bag', '4,110', '22.3%'],
-                ['Checkout Started', '1,840', '10.0%'],
-                ['Completed Orders', '1,248', '6.8%'],
-              ].map(([step, count, rate]) => (
-                <div key={step} className="flex items-center justify-between text-[#4f493f]">
-                  <span>{step}</span>
-                  <span className="font-medium text-[#232a1d]">
-                    {count} <span className="text-[#788069]">({rate})</span>
-                  </span>
-                </div>
-              ))}
-            </div>
           </div>
         </div>
       </div>
@@ -1400,7 +1382,7 @@ export function SettingsView({
               onClick={() => void onResetDemo()}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#e3c8c2] bg-white px-3.5 py-2 text-xs font-medium text-[#9e3528] hover:bg-[#fae6e4] cursor-pointer"
             >
-              <RefreshCw size={13} /> Reset Demo Store Data
+              <RefreshCw size={13} /> Clear All Store Records
             </button>
             <button
               type="submit"

@@ -187,7 +187,7 @@ function buildCoreEntries(state: AdminStoreState, origin: string): InternalProdu
       id: 8100000001,
       title: 'Kesar Haldi Glow',
       body_html:
-        '<p>A brightening, gently exfoliating bar handmade with Kashmiri saffron, wild turmeric and white jasmine. 100% natural, chemical-free and suitable for all skin types.</p><p>Handmade in small batches. Each bar weighs approximately 100 g.</p>',
+        '<p>A brightening haldi-and-besan bathing bar handmade with Kashmiri saffron, turmeric, gram flour and sandalwood oil. 100% natural, chemical-free and suitable for all skin types.</p><p>Handmade in small batches. Each bar weighs approximately 100 g.</p>',
       vendor: "Gamanchi's",
       product_type: 'Soap',
       created_at: DEFAULT_CREATED_AT,
@@ -240,7 +240,7 @@ function buildCoreEntries(state: AdminStoreState, origin: string): InternalProdu
       id: 8100000002,
       title: 'Tulsi Neem Calm',
       body_html:
-        '<p>A cooling, clarifying bar with crushed holy basil (tulsi), neem leaf and cedar. 100% natural, suitable for all skin types.</p><p>Handmade in small batches. Each bar weighs approximately 100 g.</p>',
+        '<p>A fresh, clarifying everyday bar with holy basil (tulsi), neem leaf and red sandalwood. 100% natural, suitable for all skin types.</p><p>Handmade in small batches. Each bar weighs approximately 100 g.</p>',
       vendor: "Gamanchi's",
       product_type: 'Soap',
       created_at: DEFAULT_CREATED_AT,

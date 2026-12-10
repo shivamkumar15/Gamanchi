@@ -1,6 +1,11 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { ArrowRight, CheckCircle2, Lock, ShieldCheck } from 'lucide-react';
 import { useCart } from '../Cart';
+import {
+  INDIAN_STATES,
+  validateIndianPhone,
+  validateShippingAddress,
+} from '../lib/address';
 import type { AdminOrder } from '../lib/admin-types';
 import { formatPrice, HANDLING_AND_OTHER_FEE } from '../lib/shopify';
 import { PageShell } from '../pages';
@@ -17,42 +22,6 @@ declare global {
 }
 
 const API_BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '');
-
-const INDIAN_STATES = [
-  'Andhra Pradesh',
-  'Arunachal Pradesh',
-  'Assam',
-  'Bihar',
-  'Chandigarh',
-  'Chhattisgarh',
-  'Delhi',
-  'Goa',
-  'Gujarat',
-  'Haryana',
-  'Himachal Pradesh',
-  'Jammu and Kashmir',
-  'Jharkhand',
-  'Karnataka',
-  'Kerala',
-  'Ladakh',
-  'Madhya Pradesh',
-  'Maharashtra',
-  'Manipur',
-  'Meghalaya',
-  'Mizoram',
-  'Nagaland',
-  'Odisha',
-  'Puducherry',
-  'Punjab',
-  'Rajasthan',
-  'Sikkim',
-  'Tamil Nadu',
-  'Telangana',
-  'Tripura',
-  'Uttar Pradesh',
-  'Uttarakhand',
-  'West Bengal',
-] as const;
 
 let sdkPromise: Promise<void> | null = null;
 function loadCashfreeSdk(): Promise<void> {
@@ -203,6 +172,19 @@ export function CheckoutPage() {
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError('');
+    const addressError =
+      validateIndianPhone(phone) ??
+      validateShippingAddress({
+        customerName,
+        shippingAddress,
+        shippingCity,
+        shippingState,
+        postcode,
+      });
+    if (addressError) {
+      setError(addressError);
+      return;
+    }
     setSubmitting(true);
     try {
       const [res] = await Promise.all([
@@ -364,6 +346,7 @@ export function CheckoutPage() {
             <input
               type="text"
               required
+              minLength={3}
               autoComplete="name"
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
@@ -388,7 +371,7 @@ export function CheckoutPage() {
                 type="tel"
                 required
                 inputMode="numeric"
-                pattern="\d{10}"
+                pattern="[6-9]\d{9}"
                 maxLength={10}
                 autoComplete="tel-national"
                 value={phone}
@@ -402,6 +385,7 @@ export function CheckoutPage() {
             <input
               type="text"
               required
+              minLength={10}
               autoComplete="street-address"
               value={shippingAddress}
               onChange={(e) => setShippingAddress(e.target.value)}
@@ -414,6 +398,7 @@ export function CheckoutPage() {
               <input
                 type="text"
                 required
+                minLength={2}
                 autoComplete="address-level2"
                 value={shippingCity}
                 onChange={(e) => setShippingCity(e.target.value)}
@@ -427,6 +412,9 @@ export function CheckoutPage() {
                 value={shippingState}
                 onChange={(e) => setShippingState(e.target.value)}
               >
+                <option value="" disabled>
+                  Select state
+                </option>
                 {INDIAN_STATES.map((st) => (
                   <option key={st} value={st}>
                     {st}
@@ -440,7 +428,7 @@ export function CheckoutPage() {
                 type="text"
                 required
                 inputMode="numeric"
-                pattern="\d{6}"
+                pattern="[1-9]\d{5}"
                 maxLength={6}
                 autoComplete="postal-code"
                 value={postcode}

@@ -163,7 +163,7 @@ export default function App() {
               return (
                 <article className="essential-card" key={bar.id}>
                   <div className="essential-arch">
-                    <a href="#/shop" className="essential-arch-link" aria-label={`View ${bar.title}`}>
+                    <a href={`#/soap/${bar.slug}`} className="essential-arch-link" aria-label={`View ${bar.title}`}>
                       <img src={bar.image} alt={bar.alt} loading="lazy" decoding="async" />
                     </a>
                     <button
@@ -176,7 +176,9 @@ export default function App() {
                       <span>Add · {formatPrice(displayPrice)}</span>
                     </button>
                   </div>
-                  <h3 className="essential-title">{bar.title}</h3>
+                  <h3 className="essential-title">
+                    <a href={`#/soap/${bar.slug}`}>{bar.title}</a>
+                  </h3>
                   <p className="essential-sub">{bar.subtitle}</p>
                 </article>
               );

@@ -41,7 +41,6 @@ import type { EditableContent, ImageKey } from './lib/editable-content';
 import { DEFAULT_CONTENT } from './lib/editable-content';
 import {
   BotanicalWelcomeSprig,
-  KpiSparkline,
   SalesOverviewChart,
   StorePerformanceBars,
 } from './admin/AdminCharts';
@@ -211,15 +210,15 @@ export function AdminPage() {
   // Derived KPI metrics (live deltas reflected from store items)
   const kpis = useMemo(() => {
     if (!store) {
-      return { totalOrders: 1248, totalRevenue: 248750, totalCustomers: 8942, pendingOrders: 12 };
+      return { totalOrders: 0, totalRevenue: 0, totalCustomers: 0, pendingOrders: 0 };
     }
     const orderRevenueSum = store.orders.reduce((s, o) => s + o.total, 0);
     const processingCount = store.orders.filter((o) => o.status === 'Processing').length;
     return {
-      totalOrders: 1240 + store.orders.length,
-      totalRevenue: 239912 + orderRevenueSum,
-      totalCustomers: 8936 + store.customers.length,
-      pendingOrders: processingCount > 0 ? processingCount : 0,
+      totalOrders: store.orders.length,
+      totalRevenue: orderRevenueSum,
+      totalCustomers: store.customers.length,
+      pendingOrders: processingCount,
     };
   }, [store]);
 
@@ -358,7 +357,7 @@ export function AdminPage() {
   const handleResetDemo = async () => {
     const res = await adminApi.resetDemoData();
     setStore(res.state);
-    notify('Demo store data restored');
+    notify('Store records cleared');
   };
 
   const handleReplyTicket = async (id: string, payload: Partial<SupportTicket>) => {
@@ -1074,10 +1073,8 @@ export function AdminPage() {
                         {kpis.totalOrders.toLocaleString('en-IN')}
                       </p>
                       <p className="text-[11px] text-[#6a6357] mt-0.5 whitespace-nowrap">Total Orders</p>
-                      <p className="text-[11px] font-semibold text-[#3f7132] mt-0.5">↑ 12.5%</p>
                     </div>
                   </div>
-                  <KpiSparkline values={[18, 22, 20, 29, 26, 36, 34]} tone="green" />
                 </div>
 
                 {/* Card 2: Total Revenue */}
@@ -1091,10 +1088,8 @@ export function AdminPage() {
                         {formatINR(kpis.totalRevenue)}
                       </p>
                       <p className="text-[11px] text-[#6a6357] mt-0.5 whitespace-nowrap">Total Revenue</p>
-                      <p className="text-[11px] font-semibold text-[#3f7132] mt-0.5">↑ 18.7%</p>
                     </div>
                   </div>
-                  <KpiSparkline values={[14, 19, 17, 25, 29, 27, 35]} tone="amber" />
                 </div>
 
                 {/* Card 3: Total Customers */}
@@ -1108,10 +1103,8 @@ export function AdminPage() {
                         {kpis.totalCustomers.toLocaleString('en-IN')}
                       </p>
                       <p className="text-[11px] text-[#6a6357] mt-0.5 whitespace-nowrap">Total Customers</p>
-                      <p className="text-[11px] font-semibold text-[#3f7132] mt-0.5">↑ 10.1%</p>
                     </div>
                   </div>
-                  <KpiSparkline values={[12, 16, 21, 20, 27, 30, 34]} tone="green" />
                 </div>
 
                 {/* Card 4: Average Rating */}
@@ -1125,10 +1118,8 @@ export function AdminPage() {
                         {store.settings.averageRating.toFixed(1)}
                       </p>
                       <p className="text-[11px] text-[#6a6357] mt-0.5 whitespace-nowrap">Average Rating</p>
-                      <p className="text-[11px] font-semibold text-[#3f7132] mt-0.5">↑ 0.2%</p>
                     </div>
                   </div>
-                  <KpiSparkline values={[20, 23, 21, 26, 29, 25, 31]} tone="amber" />
                 </div>
               </div>
 
@@ -1224,6 +1215,9 @@ export function AdminPage() {
                     </div>
 
                     <div className="divide-y divide-[#efe9de]">
+                      {recentOrders.length === 0 ? (
+                        <p className="py-4 text-[11.5px] text-[#6f685d]">No orders yet.</p>
+                      ) : null}
                       {recentOrders.map((o) => (
                         <button
                           key={o.id}
@@ -1362,10 +1356,12 @@ export function AdminPage() {
                       <StorePerformanceBars />
                       <div className="flex items-baseline gap-1 text-[#3f6d31]">
                         <TrendingUp size={15} />
-                        <span className="text-[24px] xl:text-[28px] font-bold leading-none text-[#232a1d]">20.3%</span>
+                        <span className="text-[24px] xl:text-[28px] font-bold leading-none text-[#232a1d]">
+                          {store.orders.filter((o) => o.status === 'Delivered').length}
+                        </span>
                       </div>
                     </div>
-                    <p className="text-[11.5px] text-[#5e574c] mt-2">Compared to last month</p>
+                    <p className="text-[11.5px] text-[#5e574c] mt-2">Orders delivered</p>
                   </div>
 
                   {/* Subtle leaf illustration bottom-right */}
