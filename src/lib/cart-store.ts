@@ -91,7 +91,12 @@ export function parseCart(raw: string | null): CartItem[] {
 export function repriceItems(items: CartItem[]): CartItem[] {
   return items.map((item) => {
     const product = FALLBACK_CATALOG.find((p) => p.variantId === item.variantId);
-    return product ? { ...item, price: product.price, compareAt: product.compareAt } : item;
+    if (!product) return item;
+    const nextImage =
+      item.image && item.image.startsWith('/src/assets/images/editorial/')
+        ? product.image
+        : item.image;
+    return { ...item, price: product.price, compareAt: product.compareAt, image: nextImage };
   });
 }
 

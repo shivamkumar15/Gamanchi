@@ -430,7 +430,7 @@ async function route(ctx: Context): Promise<Response> {
       }
       const payload = parseContent(await getJson(env, 'content')) ?? DEFAULT_CONTENT;
       const res = json(payload, 200, {
-        'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
+        'Cache-Control': 'public, max-age=300, stale-while-revalidate=3600',
       });
       if (cache) {
         await cache.put(cacheKey, res.clone());

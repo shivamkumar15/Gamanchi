@@ -76,14 +76,14 @@ const COLLECTION_DEFS: readonly CollectionDef[] = [
     handle: 'all-soaps',
     title: 'All Soaps',
     bodyHtml: '<p>Small-batch Indian botanical soaps handcrafted with pure saffron, turmeric, tulsi, and neem.</p>',
-    image: '/src/assets/images/editorial/hero-kesar.jpg',
+    image: '/assets/catalog/hero-kesar.webp',
   },
   {
     id: 9100000002,
     handle: 'signature-bars',
     title: 'Signature Bars',
     bodyHtml: '<p>Our everyday botanical cleansing bars: Kesar Haldi Glow and Tulsi Neem Calm.</p>',
-    image: '/src/assets/images/editorial/card-oat-haldi.jpg',
+    image: '/assets/catalog/card-oat-haldi.webp',
     category: 'Signature Bars',
   },
   {
@@ -91,7 +91,7 @@ const COLLECTION_DEFS: readonly CollectionDef[] = [
     handle: 'gift-sets',
     title: 'Gift Sets & Combos',
     bodyHtml: '<p>Curated twin-bar sets pairing morning glow with evening herbal calm.</p>',
-    image: '/src/assets/images/editorial/gift-box.jpg',
+    image: '/assets/catalog/gift-box.webp',
     category: 'Gift Sets',
   },
   {
@@ -99,7 +99,7 @@ const COLLECTION_DEFS: readonly CollectionDef[] = [
     handle: 'botanical-scrubs',
     title: 'Botanical Scrubs',
     bodyHtml: '<p>Gentle exfoliating botanical bars and scrubs crafted in small batches.</p>',
-    image: '/src/assets/images/editorial/story-craft.jpg',
+    image: '/assets/catalog/story-craft.webp',
     category: 'Botanical Scrubs',
   },
   {
@@ -107,7 +107,7 @@ const COLLECTION_DEFS: readonly CollectionDef[] = [
     handle: 'limited-batch',
     title: 'Limited Batch',
     bodyHtml: '<p>Seasonal and limited-edition botanical soap releases.</p>',
-    image: '/src/assets/images/editorial/hero-neem.jpg',
+    image: '/assets/catalog/hero-neem.webp',
     category: 'Limited Batch',
   },
 ];
@@ -173,9 +173,9 @@ function buildCoreEntries(state: AdminStoreState, origin: string): InternalProdu
   const nc2 = findVariant('47855262236912');
   const duo = findVariant('47852481413360');
 
-  const kesarImage = toAbsoluteUrl(kesarAdmin?.image || kh1.image || '/src/assets/images/editorial/card-oat-haldi.jpg', origin);
-  const neemImage = toAbsoluteUrl(neemAdmin?.image || nc1.image || '/src/assets/images/editorial/card-tulsi-neem.jpg', origin);
-  const duoImage = toAbsoluteUrl(duo.image || '/src/assets/images/editorial/gift-box.jpg', origin);
+  const kesarImage = toAbsoluteUrl(kesarAdmin?.image || kh1.image || '/assets/catalog/card-oat-haldi.webp', origin);
+  const neemImage = toAbsoluteUrl(neemAdmin?.image || nc1.image || '/assets/catalog/card-tulsi-neem.webp', origin);
+  const duoImage = toAbsoluteUrl(duo.image || '/assets/catalog/gift-box.webp', origin);
 
   const kesarUpdated = kesarAdmin?.updatedAt || DEFAULT_UPDATED_AT;
   const neemUpdated = neemAdmin?.updatedAt || DEFAULT_UPDATED_AT;

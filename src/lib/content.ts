@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { DEFAULT_CONTENT, type EditableContent } from './editable-content';
 
-const STORAGE_KEY = 'gamanchi.content.v1';
+const STORAGE_KEY = 'gamanchi.content.v2';
+const CACHE_TTL_MS = 5 * 60_000;
 
 function isValidContent(data: unknown): data is EditableContent {
   if (!data || typeof data !== 'object') return false;
@@ -19,14 +20,21 @@ function normalizeContent(data: EditableContent): EditableContent {
   return data;
 }
 
-function readStoredContent(): EditableContent {
+function readStoredEntry(): { content: EditableContent; fresh: boolean } {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_CONTENT;
-    const parsed: unknown = JSON.parse(raw);
-    return isValidContent(parsed) ? normalizeContent(parsed) : DEFAULT_CONTENT;
+    if (!raw) return { content: DEFAULT_CONTENT, fresh: false };
+    const parsed = JSON.parse(raw) as { content?: unknown; fetchedAt?: unknown } | null;
+    if (parsed && isValidContent(parsed.content)) {
+      const fetchedAt = typeof parsed.fetchedAt === 'number' ? parsed.fetchedAt : 0;
+      return {
+        content: normalizeContent(parsed.content),
+        fresh: Date.now() - fetchedAt < CACHE_TTL_MS,
+      };
+    }
+    return { content: DEFAULT_CONTENT, fresh: false };
   } catch {
-    return DEFAULT_CONTENT;
+    return { content: DEFAULT_CONTENT, fresh: false };
   }
 }
 
@@ -37,7 +45,13 @@ const listeners = new Set<(next: EditableContent) => void>();
 
 function getInitialContent(): EditableContent {
   if (!cachedContent) {
-    cachedContent = typeof window !== 'undefined' ? readStoredContent() : DEFAULT_CONTENT;
+    if (typeof window !== 'undefined') {
+      const stored = readStoredEntry();
+      cachedContent = stored.content;
+      if (stored.fresh) hasFetched = true;
+    } else {
+      cachedContent = DEFAULT_CONTENT;
+    }
   }
   return cachedContent;
 }
@@ -47,7 +61,10 @@ export function setCachedContent(next: EditableContent): void {
   cachedContent = normalized;
   hasFetched = true;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ content: normalized, fetchedAt: Date.now() }),
+    );
   } catch {
     // Ignore quota or private-browsing storage errors.
   }
@@ -75,8 +92,8 @@ function loadRemoteContent(): Promise<EditableContent> {
 }
 
 /**
- * Editable content is fetched once per page load and shared across all components
- * so admin changes show up without duplicate network requests.
+ * Editable content is fetched once per session (5 min TTL) and shared across all
+ * components so admin changes show up without duplicate network requests.
  */
 export function useContent(): EditableContent {
   const [content, setContent] = useState<EditableContent>(getInitialContent);

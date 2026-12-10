@@ -45,7 +45,7 @@ export const FALLBACK_CATALOG: readonly ShopProduct[] = [
     title: 'KESAR HALDI & NEEM CALM DUO | Pack of 2',
     price: 399,
     compareAt: 598,
-    image: '/src/assets/images/editorial/gift-box.jpg',
+    image: '/assets/catalog/gift-box.webp',
     available: true,
   },
   ...BUNDLE_MIXES.map((mix) => ({
@@ -53,7 +53,7 @@ export const FALLBACK_CATALOG: readonly ShopProduct[] = [
     title: `${mix.pack === 3 ? 'TRIAL 3-PACK' : '4-PACK'} \u00b7 ${bundleMixLabel(mix)}`,
     price: PACK_PRICING[mix.pack].price,
     compareAt: PACK_PRICING[mix.pack].compareAt,
-    image: '/src/assets/images/editorial/gift-box.jpg',
+    image: '/assets/catalog/gift-box.webp',
     available: true,
   })),
   {
@@ -61,7 +61,7 @@ export const FALLBACK_CATALOG: readonly ShopProduct[] = [
     title: 'KESAR HALDI GLOW | Pack of 1',
     price: 249,
     compareAt: 299,
-    image: '/src/assets/images/editorial/card-oat-haldi.jpg',
+    image: '/assets/catalog/card-oat-haldi.webp',
     available: true,
   },
   {
@@ -69,7 +69,7 @@ export const FALLBACK_CATALOG: readonly ShopProduct[] = [
     title: 'KESAR HALDI GLOW | Pack of 2',
     price: 349,
     compareAt: 600,
-    image: '/src/assets/images/editorial/card-oat-haldi.jpg',
+    image: '/assets/catalog/card-oat-haldi.webp',
     available: true,
   },
   {
@@ -77,7 +77,7 @@ export const FALLBACK_CATALOG: readonly ShopProduct[] = [
     title: 'TULSI NEEM CALM | Pack of 1',
     price: 249,
     compareAt: 299,
-    image: '/src/assets/images/editorial/card-tulsi-neem.jpg',
+    image: '/assets/catalog/card-tulsi-neem.webp',
     available: true,
   },
   {
@@ -85,7 +85,7 @@ export const FALLBACK_CATALOG: readonly ShopProduct[] = [
     title: 'TULSI NEEM CALM | Pack of 2',
     price: 349,
     compareAt: 600,
-    image: '/src/assets/images/editorial/card-tulsi-neem.jpg',
+    image: '/assets/catalog/card-tulsi-neem.webp',
     available: true,
   },
 ];

@@ -132,7 +132,7 @@ export function quoteCheckout(
       name: product.title,
       qty,
       price: product.price,
-      image: product.image ?? '/src/assets/images/editorial/card-oat-haldi.jpg',
+      image: product.image ?? '/assets/catalog/card-oat-haldi.webp',
     });
     subtotal += product.price * qty;
   }

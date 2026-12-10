@@ -54,7 +54,7 @@ const post = (body: unknown): RequestInit => ({
 
 test('content reads from D1 with defaults, sets cache headers, and rejects unauthorized writes', async () => {
   const initial = await call('/api/content');
-  assert.match(initial.headers.get('Cache-Control') ?? '', /public,\s*max-age=60/);
+  assert.match(initial.headers.get('Cache-Control') ?? '', /public,\s*max-age=300/);
   assert.deepEqual(await initial.json(), DEFAULT_CONTENT);
 
   const denied = await call('/api/content', { ...post({}), method: 'PUT' });
