@@ -66,6 +66,8 @@ import {
   SupportView,
 } from './admin/AdminSections';
 import { adminApi, formatINR } from './admin/admin-api';
+import heroNeemImg from './assets/images/editorial/hero-neem.webp';
+import giftBoxImg from './assets/images/editorial/gift-box.webp';
 
 type Screen = 'loading' | 'login' | 'ready';
 
@@ -390,7 +392,7 @@ export function AdminPage() {
         <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 overflow-hidden rounded-3xl border border-[#e3ddd2] bg-[#fcfaf6] shadow-xl">
           <div className="relative bg-[#2a3324] p-8 text-[#f4efe6] flex flex-col justify-between overflow-hidden">
             <img
-              src="/src/assets/images/editorial/hero-neem.jpg"
+              src={heroNeemImg}
               alt=""
               className="absolute inset-0 h-full w-full object-cover opacity-25"
             />
@@ -740,7 +742,7 @@ export function AdminPage() {
       <div className="relative z-10 mt-6 overflow-hidden rounded-2xl border border-[#445039] bg-[#36412d] shadow-lg">
         <div className="relative h-28 overflow-hidden">
           <img
-            src="/src/assets/images/editorial/gift-box.jpg"
+            src={giftBoxImg}
             alt="Special offers gift box"
             className="h-full w-full object-cover brightness-90"
           />
@@ -1032,7 +1034,7 @@ export function AdminPage() {
 
                 <div className="md:col-span-7 relative overflow-hidden rounded-2xl border border-[#dfd8ca] min-h-[138px] flex items-center shadow-[0_3px_14px_rgba(34,27,20,0.05)]">
                   <img
-                    src="/src/assets/images/editorial/hero-neem.jpg"
+                    src={heroNeemImg}
                     alt="Nature's Care handmade soaps"
                     className="absolute inset-0 h-full w-full object-cover object-center"
                   />

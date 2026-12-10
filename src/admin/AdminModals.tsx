@@ -14,14 +14,20 @@ import type {
   ProductStatus,
 } from '../lib/admin-types';
 import { adminApi, formatINR } from './admin-api';
+import cardOatHaldiImg from '../assets/images/editorial/card-oat-haldi.webp';
+import cardTulsiNeemImg from '../assets/images/editorial/card-tulsi-neem.webp';
+import roseGlowImg from '../assets/images/soap_haldi_bar_3d_1795627426027.jpg';
+import charcoalDetoxImg from '../assets/images/soap_bar_3d_1795626971609.jpg';
+import giftBoxImg from '../assets/images/editorial/gift-box.webp';
+import storyCraftImg from '../assets/images/editorial/story-craft.webp';
 
 const PRESET_IMAGES = [
-  { label: 'Kesar Haldi', url: '/src/assets/images/editorial/card-oat-haldi.jpg' },
-  { label: 'Tulsi Neem', url: '/src/assets/images/editorial/card-tulsi-neem.jpg' },
-  { label: 'Rose Glow', url: '/src/assets/images/soap_haldi_bar_3d_1795627426027.jpg' },
-  { label: 'Charcoal Detox', url: '/src/assets/images/soap_bar_3d_1795626971609.jpg' },
-  { label: 'Gift Duo', url: '/src/assets/images/editorial/gift-box.jpg' },
-  { label: 'Atelier Craft', url: '/src/assets/images/editorial/story-craft.jpg' },
+  { label: 'Kesar Haldi', url: cardOatHaldiImg },
+  { label: 'Tulsi Neem', url: cardTulsiNeemImg },
+  { label: 'Rose Glow', url: roseGlowImg },
+  { label: 'Charcoal Detox', url: charcoalDetoxImg },
+  { label: 'Gift Duo', url: giftBoxImg },
+  { label: 'Atelier Craft', url: storyCraftImg },
 ];
 
 function ModalShell({
