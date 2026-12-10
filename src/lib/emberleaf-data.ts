@@ -30,7 +30,7 @@ export const ASSET_URLS = {
   funnel: proxyUrl(RESULT_URLS.funnel, 1440),
 } as const;
 
-export const LOCAL_STAGE_URLS = {
+export const LOCAL_STAGE_URLS = {   
   drop: withBase('/assets/stage-drop.webp'),
   plinth: withBase('/assets/stage-plinth.webp'),
   funnel: withBase('/assets/stage-funnel.webp'),
@@ -48,7 +48,7 @@ export const BRAND_INFO = {
   instagramUrl: 'https://www.instagram.com/gamanchis_official',
   youtubeUrl: 'https://www.youtube.com/@Gamanchis',
   email: 'gamanchis15@gmail.com',
-  supportEmail: 'gamanchis15@gmail.com',
+  
 } as const;
 
 export type SoapId = 'soap_l' | 'soap_r';
