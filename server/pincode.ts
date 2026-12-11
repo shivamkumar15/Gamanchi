@@ -45,6 +45,18 @@ const cityKey = (value: string): string => {
   return CITY_ALIASES[key] ?? key;
 };
 
+// India Post dataset spellings versus the dropdown spellings customers pick.
+const STATE_ALIASES: Record<string, string> = {
+  chhatisgarh: 'chhattisgarh',
+  pondicherry: 'puducherry',
+  ladakh: 'jammuandkashmir',
+};
+
+const stateKey = (value: string): string => {
+  const key = normalize(value);
+  return STATE_ALIASES[key] ?? key;
+};
+
 async function lookupPostalCode(pin: string): Promise<PostOffice[] | null> {
   const cached = cache.get(pin);
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.offices;
@@ -80,8 +92,8 @@ export async function verifyPostalCode(input: PostalCheckInput): Promise<string 
     return 'That PIN code was not found in the India Post directory. Please check it.';
   }
 
-  const state = normalize(input.shippingState);
-  const stateMatches = offices.some((office) => normalize(office.State ?? '') === state);
+  const state = stateKey(input.shippingState);
+  const stateMatches = offices.some((office) => stateKey(office.State ?? '') === state);
   if (!stateMatches) {
     const actual = offices[0]?.State?.trim();
     return actual

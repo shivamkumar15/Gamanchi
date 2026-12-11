@@ -99,10 +99,12 @@ export function validateShippingAddress(input: ShippingAddressInput): string | n
 
   const address = input.shippingAddress.trim();
   if (address.length < 10 || address.length > 300 || !ADDRESS_CHARS.test(address)) {
-    return 'Please enter a complete street address with flat / house number and street.';
+    return 'Please enter a complete street address with house / flat number or locality and street / area.';
   }
-  if (!/[0-9]/.test(address) || !/[A-Za-z\u0900-\u097F]/.test(address)) {
-    return 'The street address must include a house / flat number and street name.';
+  // No digit requirement: many real addresses are locality-only (e.g. a village or
+  // area name with no house number), and rejecting them blocks genuine orders.
+  if (!/[A-Za-z\u0900-\u097F]/.test(address)) {
+    return 'The street address must include a street, locality or landmark name.';
   }
   if (address.split(/\s+/).length < 2 || repeats(address) || isJunk(address)) {
     return 'Please enter a real street address, not a placeholder.';

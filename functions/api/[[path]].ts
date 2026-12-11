@@ -385,21 +385,26 @@ async function handleCheckout(ctx: Context): Promise<Response | null> {
     const state = normalizeAdminStore(await getJson(env, 'admin-store'));
     const { pending, error } = parseCheckoutInput(state, parsed.value);
     if (!pending) return json({ error: error ?? 'Invalid checkout details.' }, 400);
-    const pinError = await verifyPostalCode(pending);
-    if (pinError) return json({ error: pinError }, 400);
-    await putJson(env, `checkout:${pending.cfOrderId}`, pending);
     const siteOrigin = request.headers.get('origin') ?? new URL(request.url).origin;
+    // PIN check and Cashfree order creation are independent network calls; run them
+    // concurrently instead of stacking India Post latency (~1.6-2.4s) ahead of Cashfree.
+    const pinPromise = verifyPostalCode(pending);
+    let created: Awaited<ReturnType<typeof createCashfreeOrder>>;
     try {
-      const created = await createCashfreeOrder(cfg, pending, siteOrigin);
-      return json({
-        orderId: created.cfOrderId,
-        paymentSessionId: created.paymentSessionId,
-        total: pending.total,
-        mode: cfg.mode,
-      });
+      created = await createCashfreeOrder(cfg, pending, siteOrigin);
     } catch (err) {
+      await pinPromise.catch(() => null);
       return json({ error: err instanceof Error ? err.message : 'Cashfree request failed.' }, 502);
     }
+    const pinError = await pinPromise;
+    if (pinError) return json({ error: pinError }, 400);
+    await putJson(env, `checkout:${pending.cfOrderId}`, pending);
+    return json({
+      orderId: created.cfOrderId,
+      paymentSessionId: created.paymentSessionId,
+      total: pending.total,
+      mode: cfg.mode,
+    });
   }
 
   if (second === 'verify' && method === 'POST') {

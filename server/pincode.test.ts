@@ -120,6 +120,38 @@ test('verifyPostalCode accepts alternate city spellings', async () => {
   }
 });
 
+test('verifyPostalCode accepts India Post state spellings that differ from the dropdown', async () => {
+  const cases: Array<{ pin: string; datasetState: string; selectedState: string; city: string }> = [
+    { pin: '492001', datasetState: 'Chhatisgarh', selectedState: 'Chhattisgarh', city: 'Raipur' },
+    { pin: '605001', datasetState: 'Pondicherry', selectedState: 'Puducherry', city: 'Pondicherry' },
+    { pin: '194101', datasetState: 'Jammu & Kashmir', selectedState: 'Ladakh', city: 'Leh' },
+  ];
+  mockFetch((url) => {
+    const pin = url.split('/').pop() ?? '';
+    const found = cases.find((c) => c.pin === pin);
+    return new Response(
+      JSON.stringify([
+        {
+          Status: 'Success',
+          PostOffice: [postOffice({ District: found?.city ?? '', State: found?.datasetState ?? '' })],
+        },
+      ]),
+      { status: 200 },
+    );
+  });
+  try {
+    for (const c of cases) {
+      assert.equal(
+        await verifyPostalCode({ postcode: c.pin, shippingCity: c.city, shippingState: c.selectedState }),
+        null,
+        `${c.pin} (${c.selectedState}) should be accepted`,
+      );
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('verifyPostalCode fails open when India Post is unreachable', async () => {
   mockFetch(() => {
     throw new Error('network down');

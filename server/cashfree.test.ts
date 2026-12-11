@@ -90,6 +90,17 @@ test('parseCheckoutInput rejects invalid Indian phone numbers and PIN codes', ()
   assert.match(ok.pending.cfOrderId, /^GAM_/);
   assert.equal(ok.pending.handlingFee, 0);
   assert.equal(ok.pending.total, 249);
+
+  // Regression: a real locality-only address with no house-number digit must pass.
+  const locality = parseCheckoutInput(state, {
+    ...base,
+    shippingAddress: 'Masaurhi, kashmirganj',
+    shippingCity: 'Patna',
+    shippingState: 'Bihar',
+    postcode: '804452',
+  });
+  assert.equal(locality.error, undefined);
+  assert.ok(locality.pending);
 });
 
 test('bundle variants price at the advertised offers', () => {

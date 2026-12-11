@@ -653,24 +653,30 @@ app.post('/api/checkout/create-order', async (req, res) => {
     res.status(400).json({ error: error ?? 'Invalid checkout details.' });
     return;
   }
-  const pinError = await verifyPostalCode(pending);
+  const siteOrigin = req.get('origin') ?? `${req.protocol}://${req.get('host')}`;
+  // PIN check and Cashfree order creation are independent network calls; run them
+  // concurrently instead of stacking India Post latency (~1.6-2.4s) ahead of Cashfree.
+  const pinPromise = verifyPostalCode(pending);
+  let created: Awaited<ReturnType<typeof createCashfreeOrder>>;
+  try {
+    created = await createCashfreeOrder(cfg, pending, siteOrigin);
+  } catch (err) {
+    await pinPromise.catch(() => null);
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Cashfree request failed.' });
+    return;
+  }
+  const pinError = await pinPromise;
   if (pinError) {
     res.status(400).json({ error: pinError });
     return;
   }
   saveCheckout(pending);
-  const siteOrigin = req.get('origin') ?? `${req.protocol}://${req.get('host')}`;
-  try {
-    const created = await createCashfreeOrder(cfg, pending, siteOrigin);
-    res.json({
-      orderId: created.cfOrderId,
-      paymentSessionId: created.paymentSessionId,
-      total: pending.total,
-      mode: cfg.mode,
-    });
-  } catch (err) {
-    res.status(502).json({ error: err instanceof Error ? err.message : 'Cashfree request failed.' });
-  }
+  res.json({
+    orderId: created.cfOrderId,
+    paymentSessionId: created.paymentSessionId,
+    total: pending.total,
+    mode: cfg.mode,
+  });
 });
 
 app.post('/api/checkout/verify', async (req, res) => {
