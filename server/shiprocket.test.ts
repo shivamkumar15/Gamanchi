@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { AdminOrder } from '../src/lib/admin-types';
-import { cancelShipment, createShipment, syncOrderChangeToShiprocket } from './shiprocket';
+import { cancelShipment, createShipment, syncOrderChangeToShiprocket, syncOrderToShiprocket } from './shiprocket';
 
 const originalFetch = globalThis.fetch;
 const config = { email: 'store@example.com', password: 'secret', pickupLocation: 'Warehouse' };
@@ -260,6 +260,43 @@ test('syncOrderChangeToShiprocket pushes shipping edits via orders/update/adhoc'
     const payload = JSON.parse(calls[1].body) as Record<string, unknown>;
     assert.equal(payload.billing_pincode, '110001');
     assert.equal(payload.billing_city, 'New Delhi');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('syncOrderToShiprocket stamps syncError on the order when creation fails (no shipment to attach it to)', async () => {
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    if (String(url).endsWith('/auth/login')) {
+      return new Response(JSON.stringify({ token: 'jwt-token' }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ message: 'Wrong Pickup location entered.' }), { status: 422 });
+  }) as typeof fetch;
+  try {
+    const order = makeOrder();
+    await syncOrderToShiprocket(config, order);
+    assert.equal(order.shipment, undefined);
+    assert.match(order.syncError ?? '', /Wrong Pickup location/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('syncOrderChangeToShiprocket with forceUpdate creates a shipment for a Processing order missing one', async () => {
+  globalThis.fetch = (async (url: string | URL | Request) =>
+    okJson(
+      String(url).endsWith('/auth/login')
+        ? { token: 'jwt' }
+        : { shipment_id: 43, order_id: 778, awb_code: 'SR1000', courier_name: 'Delhivery' },
+    )) as typeof fetch;
+  try {
+    const order = makeOrder();
+    assert.equal(order.status, 'Processing');
+    const result = await syncOrderChangeToShiprocket(config, order, { forceUpdate: true, refreshTracking: true });
+    // Tracking refresh runs after create; mock returns adhoc payload for track too, mapped status stays undefined-safe.
+    assert.equal(result.action, 'created');
+    assert.equal(order.shipment?.shipmentId, '43');
+    assert.equal(order.syncError, undefined);
   } finally {
     globalThis.fetch = originalFetch;
   }

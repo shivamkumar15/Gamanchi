@@ -334,7 +334,7 @@ async function persistPaidCheckout(
     const order = finalizePaidCheckout(state, pending, paymentId);
     if (await putJsonCas(env, 'admin-store', raw, state)) {
       await syncOrderToShiprocket(shiprocketConfig(env), order, pending);
-      if (order.shipment) await patchOrderShipment(env, order);
+      if (order.shipment || order.syncError) await patchOrderShipment(env, order);
       return order;
     }
     await retryDelay(attempt);
@@ -349,6 +349,7 @@ async function patchOrderShipment(env: Env, synced: AdminOrder): Promise<void> {
     const order = state.orders.find((o) => o.id === synced.id);
     if (!order) return;
     order.shipment = synced.shipment;
+    order.syncError = synced.syncError;
     if (synced.status === 'Shipped') order.status = 'Shipped';
     if (await putJsonCas(env, 'admin-store', raw, state)) return;
     await retryDelay(attempt);

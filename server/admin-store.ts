@@ -191,6 +191,12 @@ export function createOrder(state: AdminStoreState, raw: unknown): AdminOrder | 
   const shippingAddress = optStr(body.shippingAddress, 300) || customer?.address || shippingCity;
   if (!customerName) return null;
 
+  // Phone/state/PIN are required by Shiprocket — persist them when supplied (createOrder used to drop them).
+  const phoneRaw = typeof body.customerPhone === 'string' ? body.customerPhone : body.phone;
+  const phone = typeof phoneRaw === 'string' ? phoneRaw.replace(/\D/g, '').slice(-10) : '';
+  const shipState = cleanStr(body.shippingState, 80);
+  const postcode = cleanStr(body.shippingPostcode, 10);
+
   const lineItems: AdminOrder['items'] = [];
   let subtotal = 0;
 
@@ -276,7 +282,10 @@ export function createOrder(state: AdminStoreState, raw: unknown): AdminOrder | 
     customerId: customer.id,
     customerName,
     customerEmail,
+    ...(/^\d{10}$/.test(phone) ? { customerPhone: phone } : {}),
     shippingCity,
+    ...(shipState ? { shippingState: shipState } : {}),
+    ...(postcode && /^\d{6}$/.test(postcode) ? { shippingPostcode: postcode } : {}),
     shippingAddress,
     items: lineItems,
     subtotal,

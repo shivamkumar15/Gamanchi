@@ -1,5 +1,9 @@
 // Checks a delivery PIN code against the India Post directory so invented PINs
-// and city/PIN mismatches are caught even when the address looks well formed.
+// and state/PIN mismatches are caught even when the address looks well formed.
+// City is deliberately NOT checked: customers enter metro/suburb/locality names
+// (and spelling variants) that rarely match post-office fields for their PIN,
+// which wrongly blocked genuine orders (e.g. Bhubaneswar PINs listed under
+// Khordha-district villages). Delivery is driven by PIN + address text.
 interface PostOffice {
   Name?: string | null;
   District?: string | null;
@@ -23,27 +27,6 @@ const cache = new Map<string, { at: number; offices: PostOffice[] }>();
 
 const normalize = (value: string): string =>
   value.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]/g, '');
-
-// India Post spelling versus the spelling customers type.
-const CITY_ALIASES: Record<string, string> = {
-  bengaluru: 'bangalore',
-  gurugram: 'gurgaon',
-  bombay: 'mumbai',
-  calcutta: 'kolkata',
-  madras: 'chennai',
-  poona: 'pune',
-  mysore: 'mysuru',
-  trivandrum: 'thiruvananthapuram',
-  cochin: 'kochi',
-  ernaakulam: 'ernakulam',
-  baroda: 'vadodara',
-  benares: 'varanasi',
-};
-
-const cityKey = (value: string): string => {
-  const key = normalize(value);
-  return CITY_ALIASES[key] ?? key;
-};
 
 // India Post dataset spellings versus the dropdown spellings customers pick.
 const STATE_ALIASES: Record<string, string> = {
@@ -99,24 +82,6 @@ export async function verifyPostalCode(input: PostalCheckInput): Promise<string 
     return actual
       ? `That PIN code belongs to ${actual}, not ${input.shippingState}. Please check both.`
       : 'That PIN code does not match the selected state. Please check both.';
-  }
-
-  const city = cityKey(input.shippingCity);
-  const cityMatches =
-    city.length < 3 ||
-    offices.some((office) =>
-      [office.Name, office.District, office.Region, office.Block, office.Division].some((field) => {
-        if (!field) return false;
-        const value = cityKey(field);
-        return value === city || value.includes(city) || city.includes(value);
-      }),
-    );
-  if (!cityMatches) {
-    const area = offices[0];
-    const label = [area?.Name, area?.District].filter(Boolean).join(', ');
-    return label
-      ? `PIN ${input.postcode.trim()} is in ${label}, not ${input.shippingCity}. Please check your city and PIN code.`
-      : 'That PIN code does not match the selected city. Please check both.';
   }
 
   return null;

@@ -81,6 +81,8 @@ export interface AdminOrder {
   notes: string;
   createdAt: string;
   shipment?: ShipmentInfo;
+  /** Last failed Shiprocket sync (checkout auto-sync errors land here when no shipment was created). */
+  syncError?: string;
 }
 
 export interface AdminCustomer {

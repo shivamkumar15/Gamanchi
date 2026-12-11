@@ -724,7 +724,7 @@ app.post('/api/checkout/verify', async (req, res) => {
           order,
           pending,
         );
-        if (order.shipment) saveAdminStore(fresh);
+        if (order.shipment || order.syncError) saveAdminStore(fresh);
         saveCheckout(pending);
         res.json({ ok: true, status: 'PAID', order });
       });
@@ -776,7 +776,7 @@ app.post('/api/checkout/webhook', async (req, res) => {
           order,
           pending,
         );
-        if (order.shipment) saveAdminStore(state);
+        if (order.shipment || order.syncError) saveAdminStore(state);
         saveCheckout(pending);
       });
     }

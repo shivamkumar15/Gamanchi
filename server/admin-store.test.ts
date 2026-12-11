@@ -122,6 +122,25 @@ test('updateOrderStatus applies valid shipping edits and ignores invalid ones', 
   assert.equal(ignored?.customerPhone, '9876543210');
 });
 
+test('createOrder persists phone/state/PIN needed for Shiprocket dispatch', () => {
+  const state = createDefaultAdminStore();
+  state.products[0].stock = 10;
+  const order = createOrder(state, {
+    customerName: 'Kabir Rao',
+    customerEmail: 'kabir@example.com',
+    shippingCity: 'Patna',
+    customerPhone: '+91 86519-15509',
+    shippingState: 'Bihar',
+    shippingPostcode: '804452',
+    items: [{ productId: state.products[0].id, qty: 1 }],
+    paymentMethod: 'COD',
+  });
+  assert.ok(order);
+  assert.equal(order.customerPhone, '8651915509');
+  assert.equal(order.shippingState, 'Bihar');
+  assert.equal(order.shippingPostcode, '804452');
+});
+
 test('customers, discounts, campaigns, tickets, settings and media upload validate cleanly', () => {
   const state = createDefaultAdminStore();
 

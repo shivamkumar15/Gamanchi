@@ -434,7 +434,11 @@ export async function syncOrderChangeToShiprocket(
 ): Promise<ShiprocketSyncResult> {
   const shipment = order.shipment;
   const cancelled = order.status === 'Cancelled';
-  const needsCreate = order.status === 'Shipped' && (!shipment || shipment.cancelledAt);
+  // forceUpdate (manual Sync retry) also creates for a Processing order that never got a shipment.
+  const needsCreate =
+    !cancelled &&
+    (!shipment || shipment.cancelledAt) &&
+    (order.status === 'Shipped' || (opts.forceUpdate && order.status === 'Processing'));
   const needsCancel = cancelled && shipment && !shipment.cancelledAt;
   const fieldsChanged =
     opts.prev !== undefined &&
@@ -446,6 +450,7 @@ export async function syncOrderChangeToShiprocket(
   if (!needsCreate && !needsCancel && !needsUpdate && !needsTrack) return { action: 'none' };
   if (!config.email || !config.password || !config.pickupLocation) {
     const error = 'Shiprocket is not configured.';
+    order.syncError = error;
     if (order.shipment) order.shipment.syncError = error;
     return { action: 'none', error };
   }
@@ -493,9 +498,11 @@ export async function syncOrderChangeToShiprocket(
       order.shipment.lastSyncedAt = new Date().toISOString();
       delete order.shipment.syncError;
     }
+    delete order.syncError;
     return { action };
   } catch (err) {
     const error = err instanceof Error ? err.message : 'Shiprocket sync failed.';
+    order.syncError = error;
     if (order.shipment) order.shipment.syncError = error;
     return { action, error };
   }
@@ -508,7 +515,10 @@ export async function syncOrderToShiprocket(
   fallback?: { postcode?: string; state?: string; phone?: string },
 ): Promise<void> {
   if (order.shipment) return;
-  if (!config.email || !config.password || !config.pickupLocation) return;
+  if (!config.email || !config.password || !config.pickupLocation) {
+    order.syncError = 'Shiprocket is not configured.';
+    return;
+  }
   const postcode = order.shippingPostcode ?? fallback?.postcode;
   const state = order.shippingState ?? fallback?.state;
   const phone = order.customerPhone ?? fallback?.phone;
@@ -524,8 +534,11 @@ export async function syncOrderToShiprocket(
       order,
       { postcode, state, phone },
     );
+    delete order.syncError;
     if (order.shipment.awb) order.status = 'Shipped';
   } catch (err) {
+    // Stamp the failure on the order so admin sees/retry it instead of silently orphaning the order.
+    order.syncError = err instanceof Error ? err.message : 'Shiprocket sync failed.';
     console.error(`Auto-Shiprocket sync failed for #${order.id}:`, err);
   }
 }

@@ -653,6 +653,9 @@ export function OrderDetailModal({
             <p className="text-xs text-[#7a7266]">Cancelled orders cannot be dispatched via Shiprocket.</p>
           ) : (
             <div className="space-y-3">
+              {order.syncError ? (
+                <p className="text-xs text-[#9c3221]">Shiprocket sync failed: {order.syncError}</p>
+              ) : null}
               <p className="text-xs text-[#7a7266]">
                 Dispatch uses the shipping details above. Save the order first if you edited them.
               </p>

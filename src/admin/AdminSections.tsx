@@ -451,6 +451,10 @@ export function OrdersView({
                     <p className="text-[10.5px] text-[#3c6831]">AWB: {o.shipment.awb}</p>
                   ) : o.shipment ? (
                     <p className="text-[10.5px] text-[#3c6831]">Shiprocket #{o.shipment.shipmentId}</p>
+                  ) : o.syncError ? (
+                    <p className="text-[10.5px] font-medium text-[#9c3221]" title={o.syncError}>
+                      Not in Shiprocket
+                    </p>
                   ) : null}
                 </td>
                 <td className="px-4 py-3">
