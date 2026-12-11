@@ -90,7 +90,7 @@ export const FALLBACK_CATALOG: readonly ShopProduct[] = [
   },
 ];
 
-export const HANDLING_AND_OTHER_FEE = 0;
+export const HANDLING_AND_OTHER_FEE = 26;
 
 export function fetchCatalog(): Promise<ShopProduct[]> {
   return Promise.resolve([...FALLBACK_CATALOG]);
