@@ -63,7 +63,7 @@ async function lookupPostalCode(pin: string): Promise<PostOffice[] | null> {
   }
 }
 
-/** Returns a customer-facing error, or null when the PIN matches the city and state. */
+/** Returns a customer-facing error, or null when the PIN exists and matches the state. */
 export async function verifyPostalCode(input: PostalCheckInput): Promise<string | null> {
   const offices = await lookupPostalCode(input.postcode.trim());
   // India Post unreachable: the offline PIN/state checks already ran, so let the order through.

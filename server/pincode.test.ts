@@ -46,7 +46,9 @@ test('verifyPostalCode rejects a PIN the directory does not know', async () => {
   }
 });
 
-test('verifyPostalCode rejects a city that does not match the PIN', async () => {
+test('verifyPostalCode does not block on city mismatch (directory office names != city entered)', async () => {
+  // Regression: PIN 751003 offices are listed under Andharua/Khordha while the
+  // customer correctly entered city "bhubneshwar" — must not be rejected.
   mockFetch(() =>
     new Response(
       JSON.stringify([
@@ -54,11 +56,12 @@ test('verifyPostalCode rejects a city that does not match the PIN', async () => 
           Status: 'Success',
           PostOffice: [
             postOffice({
-              Name: 'Koregaon Park',
-              District: 'Pune',
-              Region: 'Pune',
-              Block: 'Pune',
-              Division: 'Pune City',
+              Name: 'Andharua',
+              District: 'Khorda',
+              Region: 'Bhubaneswar HQ',
+              Block: 'Khorda',
+              Division: 'Khorda',
+              State: 'Odisha',
             }),
           ],
         },
@@ -67,9 +70,9 @@ test('verifyPostalCode rejects a city that does not match the PIN', async () => 
     ),
   );
   try {
-    assert.match(
-      (await verifyPostalCode({ postcode: '411001', shippingCity: 'Mumbai', shippingState: 'Maharashtra' })) ?? '',
-      /Pune/,
+    assert.equal(
+      await verifyPostalCode({ postcode: '751003', shippingCity: 'bhubneshwar', shippingState: 'Odisha' }),
+      null,
     );
   } finally {
     globalThis.fetch = originalFetch;
