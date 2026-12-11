@@ -1852,13 +1852,14 @@ body {
 
 .bundle-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px;
   margin-top: 28px;
   text-align: left;
 }
 
 .bundle-card {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1886,11 +1887,17 @@ body {
   text-transform: uppercase;
 }
 
-.bundle-card > img {
+/* ResponsivePicture renders <picture><img>, so target through <picture>.
+   No explicit aspect-ratio: in this flex column it forced a 720px-tall box
+   and object-fit: cover cropped the artwork sides. Natural square ratio +
+   contain shows the whole image, capped smaller and centred. */
+.bundle-card > picture > img {
   display: block;
-  width: 100%;
-  aspect-ratio: 1 / 1;
-  object-fit: cover;
+  align-self: center;
+  width: min(100%, 280px);
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
   border-radius: 14px;
 }
 
@@ -1968,7 +1975,7 @@ body {
 
 @media (max-width: 820px) {
   .bundle-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

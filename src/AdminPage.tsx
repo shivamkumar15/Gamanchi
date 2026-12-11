@@ -2,16 +2,12 @@ import { Suspense, type FormEvent, lazy, useEffect, useMemo, useRef, useState } 
 import './admin/admin.css';
 import {
   ArrowRight,
-  BarChart2,
   Bell,
   Box,
   ChevronDown,
-  ChevronRight,
-  HelpCircle,
   Home,
   IndianRupee,
   LogOut,
-  Megaphone,
   Menu,
   PackagePlus,
   Search,
@@ -26,7 +22,6 @@ import {
   X,
 } from 'lucide-react';
 import type {
-  AdminCampaign,
   AdminCustomer,
   AdminDiscount,
   AdminOrder,
@@ -34,15 +29,13 @@ import type {
   AdminSection,
   AdminStoreState,
   OrderStatus,
-  StoreSettings,
   SupportTicket,
   TimeframeKey,
 } from './lib/admin-types';
-import type { EditableContent, ImageKey } from './lib/editable-content';
+import type { EditableContent } from './lib/editable-content';
 import { DEFAULT_CONTENT } from './lib/editable-content';
 import { adminApi, buildSalesSeriesFromOrders, formatINR } from './admin/admin-api';
 import heroNeemImg from './assets/images/editorial/hero-neem.webp';
-import giftBoxImg from './assets/images/editorial/gift-box.webp';
 
 // Dashboard-only views/modals load after sign-in so the login screen stays small.
 const BotanicalWelcomeSprig = lazy(() =>
@@ -53,9 +46,6 @@ const SalesOverviewChart = lazy(() =>
 );
 const StorePerformanceBars = lazy(() =>
   import('./admin/AdminCharts').then((m) => ({ default: m.StorePerformanceBars })),
-);
-const CampaignModal = lazy(() =>
-  import('./admin/AdminModals').then((m) => ({ default: m.CampaignModal })),
 );
 const CreateOrderModal = lazy(() =>
   import('./admin/AdminModals').then((m) => ({ default: m.CreateOrderModal })),
@@ -83,9 +73,6 @@ const CustomersView = lazy(() =>
 );
 const DiscountsView = lazy(() =>
   import('./admin/AdminSections').then((m) => ({ default: m.DiscountsView })),
-);
-const MarketingView = lazy(() =>
-  import('./admin/AdminSections').then((m) => ({ default: m.MarketingView })),
 );
 const OrdersView = lazy(() =>
   import('./admin/AdminSections').then((m) => ({ default: m.OrdersView })),
@@ -128,13 +115,10 @@ export function AdminPage() {
   const [store, setStore] = useState<AdminStoreState | null>(null);
   const [content, setContent] = useState<EditableContent | null>(null);
   const [section, setSection] = useState<AdminSection>('dashboard');
-  const [productInitialFilter, setProductInitialFilter] = useState<'all' | 'low-stock'>('all');
   const [timeframe, setTimeframe] = useState<TimeframeKey>('30D');
 
   // Navigation & utility UI state
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [productsExpanded, setProductsExpanded] = useState(false);
-  const [marketingExpanded, setMarketingExpanded] = useState(false);
   const [globalSearch, setGlobalSearch] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -159,11 +143,6 @@ export function AdminPage() {
     open: false,
     item: null,
   });
-  const [campaignModal, setCampaignModal] = useState<{ open: boolean; item: AdminCampaign | null }>({
-    open: false,
-    item: null,
-  });
-
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const notify = (msg: string) => {
@@ -221,9 +200,8 @@ export function AdminPage() {
     }
   };
 
-  const navigateTo = (target: AdminSection, opts?: { productFilter?: 'all' | 'low-stock' }) => {
+  const navigateTo = (target: AdminSection) => {
     setSection(target);
-    setProductInitialFilter(opts?.productFilter ?? 'all');
     setMobileNavOpen(false);
     setNotifOpen(false);
     setProfileOpen(false);
@@ -298,10 +276,33 @@ export function AdminPage() {
     notify(`Order #${res.order.id} created (${formatINR(res.order.total)})`);
   };
 
-  const handleUpdateOrder = async (orderId: string, payload: { status?: OrderStatus; notes?: string }) => {
+  const handleUpdateOrder = async (
+    orderId: string,
+    payload: Parameters<typeof adminApi.updateOrder>[1],
+  ) => {
     const res = await adminApi.updateOrder(orderId, payload);
     setStore(res.state);
-    notify(`Order #${orderId} marked ${res.order.status}`);
+    setSelectedOrder((cur) => (cur && cur.id === orderId ? res.order : cur));
+    if (res.shiprocket?.error) {
+      notify(`Order #${orderId} updated, but Shiprocket sync failed: ${res.shiprocket.error}`);
+    } else if (res.shiprocket && res.shiprocket.action === 'cancelled') {
+      notify(`Order #${orderId} cancelled in Shiprocket`);
+    } else if (res.shiprocket && res.shiprocket.action === 'created') {
+      notify(`Shiprocket shipment created for #${orderId}${res.order.shipment?.awb ? ` (AWB ${res.order.shipment.awb})` : ''}`);
+    } else {
+      notify(`Order #${orderId} marked ${res.order.status}`);
+    }
+  };
+
+  const handleSyncOrder = async (orderId: string) => {
+    const res = await adminApi.syncOrder(orderId);
+    setStore(res.state);
+    setSelectedOrder((cur) => (cur && cur.id === orderId ? res.order : cur));
+    notify(
+      res.shiprocket.error
+        ? `Shiprocket sync failed for #${orderId}: ${res.shiprocket.error}`
+        : `Order #${orderId} synced with Shiprocket`,
+    );
   };
 
   const handleShipOrder = async (
@@ -352,55 +353,10 @@ export function AdminPage() {
     notify('Discount deleted');
   };
 
-  const handleSaveCampaign = async (payload: Partial<AdminCampaign>, existingId?: string) => {
-    const res = existingId
-      ? await adminApi.updateCampaign(existingId, payload)
-      : await adminApi.createCampaign(payload);
-    setStore(res.state);
-    notify(`Campaign "${res.campaign.title}" saved`);
-  };
-
-  const handleToggleCampaign = async (c: AdminCampaign) => {
-    const nextStatus = c.status === 'Active' ? 'Draft' : 'Active';
-    const res = await adminApi.updateCampaign(c.id, { ...c, status: nextStatus });
-    setStore(res.state);
-    notify(`Campaign "${c.title}" set to ${nextStatus}`);
-  };
-
-  const handleDeleteCampaign = async (id: string) => {
-    const res = await adminApi.deleteCampaign(id);
-    setStore(res.state);
-    notify('Campaign removed');
-  };
-
   const handleSaveContent = async (next: EditableContent) => {
     const saved = await adminApi.saveContent(next);
     setContent(saved);
     notify('Storefront content published');
-  };
-
-  const handleUploadSiteMedia = async (key: ImageKey, file: File): Promise<string> => {
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => reject(new Error('Could not read file'));
-      reader.readAsDataURL(file);
-    });
-    const { url } = await adminApi.uploadSiteMedia(key, dataUrl);
-    notify('Image uploaded. Click Save Image Changes to publish.');
-    return url;
-  };
-
-  const handleSaveSettings = async (next: Partial<StoreSettings>) => {
-    const res = await adminApi.updateSettings(next);
-    setStore(res.state);
-    notify('Atelier preferences saved');
-  };
-
-  const handleResetDemo = async () => {
-    const res = await adminApi.resetDemoData();
-    setStore(res.state);
-    notify('Store records cleared');
   };
 
   const handleReplyTicket = async (id: string, payload: Partial<SupportTicket>) => {
@@ -420,7 +376,6 @@ export function AdminPage() {
       <div className="min-h-screen bg-[#f5f2eb] flex items-center justify-center text-[#394d38]" style={{ fontFamily: 'var(--sans)' }}>
         <div className="text-center space-y-3">
           <div className="mx-auto h-10 w-10 rounded-full border-2 border-[#394d38]/30 border-t-[#394d38] animate-spin" />
-          <p className="text-xs uppercase tracking-[0.2em] text-[#5e6b54]">Loading The Soap Atelier…</p>
         </div>
       </div>
     );
@@ -565,9 +520,7 @@ export function AdminPage() {
               className="h-10 w-auto"
               style={{ filter: 'brightness(0) invert(1)' }}
             />
-            <p className="text-[10px] tracking-[0.14em] uppercase text-[#a3af95]">
-              {store.settings.atelierSubtitle || 'The Soap Atelier'}
-            </p>
+            
           </button>
           <button
             type="button"
@@ -594,64 +547,18 @@ export function AdminPage() {
             <span>Dashboard</span>
           </button>
 
-          {/* Products with expandable sub-menu */}
-          <div>
-            <div
-              className={`flex items-center rounded-xl transition ${
-                section === 'products'
-                  ? 'bg-[#546245] text-white font-medium'
-                  : 'text-[#d4dcc9] hover:bg-[#38432f]'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => navigateTo('products', { productFilter: 'all' })}
-                className="flex-1 flex items-center gap-3 px-3 py-2.5 text-left cursor-pointer"
-              >
-                <Box size={17} strokeWidth={1.8} />
-                <span>Products</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setProductsExpanded((v) => !v)}
-                className="p-2.5 text-inherit opacity-80 hover:opacity-100 cursor-pointer"
-                aria-label="Toggle product sub-menu"
-              >
-                <ChevronRight
-                  size={14}
-                  className={`transition-transform ${productsExpanded ? 'rotate-90' : ''}`}
-                />
-              </button>
-            </div>
-            {productsExpanded ? (
-              <div className="ml-8 mt-1 space-y-1 border-l border-[#45523a] pl-3 text-xs text-[#bcc6ae]">
-                <button
-                  type="button"
-                  onClick={() => navigateTo('products', { productFilter: 'all' })}
-                  className="block w-full text-left py-1 hover:text-white cursor-pointer"
-                >
-                  All Soap Bars
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigateTo('products', { productFilter: 'low-stock' })}
-                  className="block w-full text-left py-1 hover:text-white cursor-pointer"
-                >
-                  Low Stock ({lowStockItems.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileNavOpen(false);
-                    setProductModal({ open: true, item: null });
-                  }}
-                  className="block w-full text-left py-1 text-[#d7e6c4] hover:text-white cursor-pointer"
-                >
-                  + Add New Product
-                </button>
-              </div>
-            ) : null}
-          </div>
+          <button
+            type="button"
+            onClick={() => navigateTo('products')}
+            className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 transition cursor-pointer ${
+              section === 'products'
+                ? 'bg-[#546245] text-white font-medium'
+                : 'text-[#d4dcc9] hover:bg-[#38432f]'
+            }`}
+          >
+            <Box size={17} strokeWidth={1.8} />
+            <span>Products</span>
+          </button>
 
           <button
             type="button"
@@ -699,71 +606,6 @@ export function AdminPage() {
             <span>Discounts</span>
           </button>
 
-          {/* Marketing with expandable sub-menu */}
-          <div>
-            <div
-              className={`flex items-center rounded-xl transition ${
-                section === 'marketing'
-                  ? 'bg-[#546245] text-white font-medium'
-                  : 'text-[#d4dcc9] hover:bg-[#38432f]'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => navigateTo('marketing')}
-                className="flex-1 flex items-center gap-3 px-3 py-2.5 text-left cursor-pointer"
-              >
-                <Megaphone size={17} strokeWidth={1.8} />
-                <span>Marketing</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setMarketingExpanded((v) => !v)}
-                className="p-2.5 text-inherit opacity-80 hover:opacity-100 cursor-pointer"
-                aria-label="Toggle marketing sub-menu"
-              >
-                <ChevronRight
-                  size={14}
-                  className={`transition-transform ${marketingExpanded ? 'rotate-90' : ''}`}
-                />
-              </button>
-            </div>
-            {marketingExpanded ? (
-              <div className="ml-8 mt-1 space-y-1 border-l border-[#45523a] pl-3 text-xs text-[#bcc6ae]">
-                <button
-                  type="button"
-                  onClick={() => navigateTo('marketing')}
-                  className="block w-full text-left py-1 hover:text-white cursor-pointer"
-                >
-                  All Campaigns
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileNavOpen(false);
-                    setCampaignModal({ open: true, item: null });
-                  }}
-                  className="block w-full text-left py-1 text-[#d7e6c4] hover:text-white cursor-pointer"
-                >
-                  + Create Campaign
-                </button>
-              </div>
-            ) : null}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => navigateTo('analytics')}
-            className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 transition cursor-pointer ${
-              section === 'analytics'
-                ? 'bg-[#546245] text-white font-medium'
-                : 'text-[#d4dcc9] hover:bg-[#38432f]'
-            }`}
-          >
-            <BarChart2 size={17} strokeWidth={1.8} />
-            <span>Analytics</span>
-          </button>
-
           <button
             type="button"
             onClick={() => navigateTo('settings')}
@@ -777,50 +619,9 @@ export function AdminPage() {
             <span>Settings</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => navigateTo('support')}
-            className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 transition cursor-pointer ${
-              section === 'support'
-                ? 'bg-[#546245] text-white font-medium'
-                : 'text-[#d4dcc9] hover:bg-[#38432f]'
-            }`}
-          >
-            <HelpCircle size={17} strokeWidth={1.8} />
-            <span>Help &amp; Support</span>
-          </button>
         </nav>
       </div>
 
-      {/* Bottom Promo Card matching screenshot */}
-      <div className="relative z-10 mt-6 overflow-hidden rounded-2xl border border-[#445039] bg-[#36412d] shadow-lg">
-        <div className="relative h-28 overflow-hidden">
-          <img
-            src={giftBoxImg}
-            alt="Special offers gift box"
-            className="h-full w-full object-cover brightness-90"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#2a3322] via-[#2a3322]/40 to-transparent" />
-        </div>
-        <div className="px-3.5 pb-4 pt-1 text-center">
-          <p className="text-[13px] font-medium leading-snug text-[#f4efe6]">
-            Grow Your Brand
-            <br />
-            with Special Offers
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setMobileNavOpen(false);
-              setCampaignModal({ open: true, item: null });
-            }}
-            className="mt-3 w-full inline-flex items-center justify-center gap-1.5 rounded-full bg-[#faf6ef] px-3 py-1.5 text-[11.5px] font-semibold text-[#2b3424] shadow-xs hover:bg-white transition cursor-pointer"
-          >
-            <span>Create Campaign</span>
-            <ArrowRight size={12} />
-          </button>
-        </div>
-      </div>
     </div>
   );
 
@@ -1364,7 +1165,7 @@ export function AdminPage() {
                     <h2 className="text-[15.5px] font-semibold text-[#232a1d]">Inventory Alert</h2>
                     <button
                       type="button"
-                      onClick={() => navigateTo('products', { productFilter: 'low-stock' })}
+                      onClick={() => navigateTo('products')}
                       className="inline-flex items-center gap-1 text-[11px] font-medium text-[#545f48] hover:text-[#232a1d] cursor-pointer"
                     >
                       View All <ArrowRight size={11} />
@@ -1438,7 +1239,6 @@ export function AdminPage() {
           ) : section === 'products' ? (
             <ProductsView
               products={store.products}
-              initialFilter={productInitialFilter}
               onAdd={() => setProductModal({ open: true, item: null })}
               onEdit={(p) => setProductModal({ open: true, item: p })}
               onDelete={handleDeleteProduct}
@@ -1467,25 +1267,10 @@ export function AdminPage() {
               onToggle={handleToggleDiscount}
               onDelete={handleDeleteDiscount}
             />
-          ) : section === 'marketing' ? (
-            <MarketingView
-              campaigns={store.campaigns}
-              onCreate={() => setCampaignModal({ open: true, item: null })}
-              onEdit={(c) => setCampaignModal({ open: true, item: c })}
-              onToggleStatus={handleToggleCampaign}
-              onDelete={handleDeleteCampaign}
-            />
           ) : section === 'analytics' ? (
             <AnalyticsView state={store} timeframe={timeframe} onTimeframeChange={setTimeframe} />
           ) : section === 'settings' ? (
-            <SettingsView
-              content={content}
-              settings={store.settings}
-              onSaveContent={handleSaveContent}
-              onUploadSiteMedia={handleUploadSiteMedia}
-              onSaveSettings={handleSaveSettings}
-              onResetDemo={handleResetDemo}
-            />
+            <SettingsView content={content} onSaveContent={handleSaveContent} />
           ) : (
             <SupportView
               tickets={store.tickets}
@@ -1525,6 +1310,7 @@ export function AdminPage() {
           onClose={() => setSelectedOrder(null)}
           onUpdate={(id, payload) => handleUpdateOrder(id, payload)}
           onShip={(id, payload) => handleShipOrder(id, payload)}
+          onSync={(id) => handleSyncOrder(id)}
         />
       ) : null}
 
@@ -1564,14 +1350,6 @@ export function AdminPage() {
         />
       ) : null}
 
-      {campaignModal.open ? (
-        <CampaignModal
-          campaign={campaignModal.item}
-          discounts={store.discounts}
-          onClose={() => setCampaignModal({ open: false, item: null })}
-          onSave={handleSaveCampaign}
-        />
-      ) : null}
       </Suspense>
     </div>
   );

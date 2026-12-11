@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { AdminOrder } from '../src/lib/admin-types';
-import { createShipment } from './shiprocket';
+import { cancelShipment, createShipment, syncOrderChangeToShiprocket } from './shiprocket';
 
 const originalFetch = globalThis.fetch;
 const config = { email: 'store@example.com', password: 'secret', pickupLocation: 'Warehouse' };
@@ -153,6 +153,130 @@ test('createShipment lists valid pickup locations when multiple exist and none m
       createShipment(config, makeOrder(), address),
       /Valid Shiprocket nicknames: Home, Office/,
     );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+const okJson = (data: unknown) =>
+  new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
+
+test('cancelShipment cancels by AWB when an AWB exists', async () => {
+  const calls: Array<{ url: string; body: string }> = [];
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(url), body: String(init?.body ?? '') });
+    return okJson(String(url).endsWith('/auth/login') ? { token: 'jwt' } : { success: true });
+  }) as typeof fetch;
+  try {
+    await cancelShipment(config, {
+      shipmentId: '42',
+      shiprocketOrderId: '777',
+      awb: 'SR123',
+      courier: 'Delhivery',
+      trackingUrl: '',
+      createdAt: '2026-12-04T00:00:00.000Z',
+    });
+    assert.match(calls[1].url, /orders\/cancel\/shipment\/awbs$/);
+    assert.deepEqual(JSON.parse(calls[1].body), { awbs: ['SR123'] });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('cancelShipment cancels by Shiprocket order id when no AWB exists', async () => {
+  const calls: Array<{ url: string; body: string }> = [];
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(url), body: String(init?.body ?? '') });
+    return okJson(String(url).endsWith('/auth/login') ? { token: 'jwt' } : { success: true });
+  }) as typeof fetch;
+  try {
+    await cancelShipment(config, {
+      shipmentId: '42',
+      shiprocketOrderId: '777',
+      awb: '',
+      courier: '',
+      trackingUrl: '',
+      createdAt: '2026-12-04T00:00:00.000Z',
+    });
+    assert.match(calls[1].url, /orders\/cancel$/);
+    assert.deepEqual(JSON.parse(calls[1].body), { ids: [777] });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('syncOrderChangeToShiprocket cancels remotely when admin cancels a shipped order', async () => {
+  globalThis.fetch = (async (url: string | URL | Request) =>
+    okJson(String(url).endsWith('/auth/login') ? { token: 'jwt' } : { success: true })) as typeof fetch;
+  try {
+    const order = makeOrder();
+    order.status = 'Cancelled';
+    order.shipment = { shipmentId: '42', awb: 'SR123', courier: 'Delhivery', trackingUrl: '', createdAt: '2026-12-04T00:00:00.000Z' };
+    const result = await syncOrderChangeToShiprocket(config, order, { prev: { ...order, status: 'Shipped' } });
+    assert.equal(result.action, 'cancelled');
+    assert.equal(result.error, undefined);
+    assert.ok(order.shipment.cancelledAt);
+    assert.ok(order.shipment.lastSyncedAt);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('syncOrderChangeToShiprocket creates a shipment when admin marks an order Shipped', async () => {
+  globalThis.fetch = (async (url: string | URL | Request) =>
+    okJson(
+      String(url).endsWith('/auth/login')
+        ? { token: 'jwt' }
+        : { shipment_id: 42, order_id: 777, awb_code: 'SR999', courier_name: 'Delhivery' },
+    )) as typeof fetch;
+  try {
+    const order = makeOrder();
+    order.status = 'Shipped';
+    const result = await syncOrderChangeToShiprocket(config, order, {});
+    assert.equal(result.action, 'created');
+    assert.equal(order.shipment?.shipmentId, '42');
+    assert.equal(order.shipment?.shiprocketOrderId, '777');
+    assert.equal(order.shipment?.awb, 'SR999');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('syncOrderChangeToShiprocket pushes shipping edits via orders/update/adhoc', async () => {
+  const calls: Array<{ url: string; body: string }> = [];
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(url), body: String(init?.body ?? '') });
+    return okJson(String(url).endsWith('/auth/login') ? { token: 'jwt' } : { order_id: 777, success: true });
+  }) as typeof fetch;
+  try {
+    const order = makeOrder();
+    order.shipment = { shipmentId: '42', awb: 'SR123', courier: 'Delhivery', trackingUrl: '', createdAt: '2026-12-04T00:00:00.000Z' };
+    const prev = { ...order };
+    order.shippingPostcode = '110001';
+    order.shippingCity = 'New Delhi';
+    const result = await syncOrderChangeToShiprocket(config, order, { prev });
+    assert.equal(result.action, 'updated');
+    assert.match(calls[1].url, /orders\/update\/adhoc$/);
+    const payload = JSON.parse(calls[1].body) as Record<string, unknown>;
+    assert.equal(payload.billing_pincode, '110001');
+    assert.equal(payload.billing_city, 'New Delhi');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('syncOrderChangeToShiprocket reports errors without throwing when Shiprocket is unconfigured', async () => {
+  globalThis.fetch = (async () => {
+    throw new Error('should not be called');
+  }) as typeof fetch;
+  try {
+    const order = makeOrder();
+    order.status = 'Cancelled';
+    order.shipment = { shipmentId: '42', awb: 'SR123', courier: '', trackingUrl: '', createdAt: '2026-12-04T00:00:00.000Z' };
+    const result = await syncOrderChangeToShiprocket({}, order, {});
+    assert.match(result.error ?? '', /not configured/);
+    assert.equal(order.shipment.syncError, 'Shiprocket is not configured.');
+    assert.equal(order.shipment.cancelledAt, undefined);
   } finally {
     globalThis.fetch = originalFetch;
   }

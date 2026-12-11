@@ -25,12 +25,19 @@ import {
   type CashfreeConfig,
 } from './cashfree';
 import { verifyPostalCode } from './pincode';
-import { createShipment, syncOrderToShiprocket, type ShipInput } from './shiprocket';
+import {
+  createShipment,
+  syncOrderChangeToShiprocket,
+  syncOrderToShiprocket,
+  type ShipInput,
+  type ShiprocketConfig,
+} from './shiprocket';
 import {
   getShiprocketCollections,
   getShiprocketProducts,
   parseCatalogPagination,
 } from './shiprocket-catalog';
+import { RateLimiter } from './rate-limit';
 import {
   loadAdminStore,
   loadCheckout,
@@ -41,6 +48,7 @@ import {
   saveCheckout,
   saveContent,
   saveMedia,
+  withStoreLock,
 } from './node-store';
 import {
   createDefaultAdminStore,
@@ -103,6 +111,37 @@ app.use(
     },
   }),
 );
+
+// Per-IP request budgets, mirroring the Cloudflare Worker (same limits).
+const apiLimiter = new RateLimiter(300, 60_000);
+const createOrderLimiter = new RateLimiter(10, 60_000);
+const quoteLimiter = new RateLimiter(30, 60_000);
+const verifyLimiter = new RateLimiter(30, 60_000);
+const catalogLimiter = new RateLimiter(120, 60_000);
+app.use('/api', (req, res, next) => {
+  if (req.path === '/health') return next();
+  const ip = req.ip ?? 'unknown';
+  let blocked = apiLimiter.hit(ip);
+  if (blocked === null && req.method === 'POST' && req.path === '/checkout/create-order') {
+    blocked = createOrderLimiter.hit(ip);
+  } else if (blocked === null && req.method === 'POST' && req.path === '/checkout/quote') {
+    blocked = quoteLimiter.hit(ip);
+  } else if (blocked === null && req.method === 'POST' && req.path === '/checkout/verify') {
+    blocked = verifyLimiter.hit(ip);
+  } else if (blocked === null && req.method === 'GET' && req.path.startsWith('/shiprocket')) {
+    blocked = catalogLimiter.hit(ip);
+  }
+  if (blocked !== null) {
+    res.set('Retry-After', String(Math.max(1, Math.ceil(blocked / 1000))));
+    res.status(429).json({ error: 'Too many requests. Please slow down and try again shortly.' });
+    return;
+  }
+  next();
+});
+
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok', time: new Date().toISOString() });
+});
 
 function isSameOrigin(req: Request): boolean {
   const origin = req.get('origin');
@@ -276,46 +315,75 @@ app.post('/api/admin/orders/:id/ship', requireAuth, async (req, res) => {
     res.status(503).json({ error: 'Shiprocket is not configured.' });
     return;
   }
-  const state = loadAdminStore();
-  const order = state.orders.find((entry) => entry.id === req.params.id);
-  if (!order) {
-    res.status(404).json({ error: 'Order not found.' });
-    return;
-  }
-  if (order.shipment) {
-    res.status(409).json({ error: 'Shipment already created.', shipment: order.shipment });
-    return;
-  }
-  try {
-    const shipment = await createShipment(
-      {
-        email: process.env.SHIPROCKET_EMAIL,
-        password: process.env.SHIPROCKET_PASSWORD,
-        pickupLocation: process.env.SHIPROCKET_PICKUP_LOCATION,
-        channel: process.env.SHIPROCKET_CHANNEL,
-      },
-      order,
-      (req.body ?? {}) as ShipInput,
-    );
-    order.shipment = shipment;
-    order.status = 'Shipped';
-    saveAdminStore(state);
-    res.json({ state, order, shipment });
-  } catch (error) {
-    res.status(502).json({ error: error instanceof Error ? error.message : 'Shiprocket request failed.' });
-  }
+  await withStoreLock(async () => {
+    const state = loadAdminStore();
+    const order = state.orders.find((entry) => entry.id === req.params.id);
+    if (!order) {
+      res.status(404).json({ error: 'Order not found.' });
+      return;
+    }
+    if (order.shipment) {
+      res.status(409).json({ error: 'Shipment already created.', shipment: order.shipment });
+      return;
+    }
+    try {
+      const body = (req.body ?? {}) as ShipInput;
+      const shipment = await createShipment(shiprocketConfig() as ShiprocketConfig, order, body);
+      shipment.lastSyncedAt = new Date().toISOString();
+      order.shipment = shipment;
+      order.status = 'Shipped';
+      // Persist the dispatch details createShipment validated, so later edits can sync back.
+      if (typeof body.postcode === 'string') order.shippingPostcode = body.postcode.trim();
+      if (typeof body.state === 'string') order.shippingState = body.state.trim();
+      if (typeof body.phone === 'string') order.customerPhone = body.phone.trim();
+      saveAdminStore(state);
+      res.json({ state, order, shipment });
+    } catch (error) {
+      res.status(502).json({ error: error instanceof Error ? error.message : 'Shiprocket request failed.' });
+    }
+  });
 });
 
-app.patch('/api/admin/orders/:id', requireAuth, (req, res) => {
+app.post('/api/admin/orders/:id/sync', requireAuth, async (req, res) => {
   if (!requireSameOrigin(req, res)) return;
-  const state = loadAdminStore();
-  const order = updateOrderStatus(state, req.params.id, req.body);
-  if (!order) {
-    res.status(404).json({ error: 'Order not found.' });
+  const cfg = shiprocketConfig();
+  if (!cfg.email || !cfg.password || !cfg.pickupLocation) {
+    res.status(503).json({ error: 'Shiprocket is not configured.' });
     return;
   }
-  saveAdminStore(state);
-  res.json({ state, order });
+  await withStoreLock(async () => {
+    const state = loadAdminStore();
+    const order = state.orders.find((entry) => entry.id === req.params.id);
+    if (!order) {
+      res.status(404).json({ error: 'Order not found.' });
+      return;
+    }
+    const sync = await syncOrderChangeToShiprocket(cfg, order, { forceUpdate: true, refreshTracking: true });
+    saveAdminStore(state);
+    res.json({ state, order, shiprocket: { ok: !sync.error, action: sync.action, ...(sync.error ? { error: sync.error } : {}) } });
+  });
+});
+
+app.patch('/api/admin/orders/:id', requireAuth, async (req, res) => {
+  if (!requireSameOrigin(req, res)) return;
+  await withStoreLock(async () => {
+    const state = loadAdminStore();
+    const existing = state.orders.find((entry) => entry.id === req.params.id);
+    if (!existing) {
+      res.status(404).json({ error: 'Order not found.' });
+      return;
+    }
+    const prev = { ...existing };
+    const order = updateOrderStatus(state, req.params.id, req.body);
+    if (!order) {
+      res.status(404).json({ error: 'Order not found.' });
+      return;
+    }
+    // Mirror the admin change (cancel / ship / address edit) onto Shiprocket automatically.
+    const sync = await syncOrderChangeToShiprocket(shiprocketConfig(), order, { prev });
+    saveAdminStore(state);
+    res.json({ state, order, shiprocket: { ok: !sync.error, action: sync.action, ...(sync.error ? { error: sync.error } : {}) } });
+  });
 });
 
 app.post('/api/admin/customers', requireAuth, (req, res) => {
@@ -541,6 +609,13 @@ app.get('/api/shiprocket/collections/:id/products', (req, res) => {
   res.json(getShiprocketProducts(state, resolveExpressOrigin(req), { page, limit, collectionId: req.params.id }));
 });
 
+const shiprocketConfig = (): Partial<ShiprocketConfig> => ({
+  email: process.env.SHIPROCKET_EMAIL,
+  password: process.env.SHIPROCKET_PASSWORD,
+  pickupLocation: process.env.SHIPROCKET_PICKUP_LOCATION,
+  channel: process.env.SHIPROCKET_CHANNEL,
+});
+
 function getCashfreeConfig(): CashfreeConfig | null {
   const appId = process.env.CASHFREE_APP_ID?.trim();
   const secretKey = process.env.CASHFREE_SECRET_KEY?.trim();
@@ -624,20 +699,29 @@ app.post('/api/checkout/verify', async (req, res) => {
   try {
     const cfOrder = await fetchCashfreeOrder(cfg, orderId);
     if (cfOrder.orderStatus === 'PAID' && cfOrder.orderAmount >= pending.total) {
-      const order = finalizePaidCheckout(state, pending);
-      await syncOrderToShiprocket(
-        {
-          email: process.env.SHIPROCKET_EMAIL,
-          password: process.env.SHIPROCKET_PASSWORD,
-          pickupLocation: process.env.SHIPROCKET_PICKUP_LOCATION,
-          channel: process.env.SHIPROCKET_CHANNEL,
-        },
-        order,
-        pending,
-      );
-      saveAdminStore(state);
-      saveCheckout(pending);
-      res.json({ ok: true, status: 'PAID', order });
+      await withStoreLock(async () => {
+        const fresh = loadAdminStore();
+        const dup = fresh.orders.find((o) => o.paymentReference === orderId);
+        if (dup) {
+          res.json({ ok: true, status: 'PAID', order: dup });
+          return;
+        }
+        const order = finalizePaidCheckout(fresh, pending);
+        saveAdminStore(fresh);
+        await syncOrderToShiprocket(
+          {
+            email: process.env.SHIPROCKET_EMAIL,
+            password: process.env.SHIPROCKET_PASSWORD,
+            pickupLocation: process.env.SHIPROCKET_PICKUP_LOCATION,
+            channel: process.env.SHIPROCKET_CHANNEL,
+          },
+          order,
+          pending,
+        );
+        if (order.shipment) saveAdminStore(fresh);
+        saveCheckout(pending);
+        res.json({ ok: true, status: 'PAID', order });
+      });
       return;
     }
     res.json({ ok: false, status: cfOrder.orderStatus });
@@ -671,21 +755,24 @@ app.post('/api/checkout/webhook', async (req, res) => {
   if (paymentStatus === 'SUCCESS' && orderId) {
     const pending = loadCheckout(orderId);
     if (pending && Number(payload.data?.order?.order_amount ?? 0) >= pending.total) {
-      const state = loadAdminStore();
       const paymentId = payload.data?.payment?.cf_payment_id ? String(payload.data.payment.cf_payment_id) : undefined;
-      const order = finalizePaidCheckout(state, pending, paymentId);
-      await syncOrderToShiprocket(
-        {
-          email: process.env.SHIPROCKET_EMAIL,
-          password: process.env.SHIPROCKET_PASSWORD,
-          pickupLocation: process.env.SHIPROCKET_PICKUP_LOCATION,
-          channel: process.env.SHIPROCKET_CHANNEL,
-        },
-        order,
-        pending,
-      );
-      saveAdminStore(state);
-      saveCheckout(pending);
+      await withStoreLock(async () => {
+        const state = loadAdminStore();
+        const order = finalizePaidCheckout(state, pending, paymentId);
+        saveAdminStore(state);
+        await syncOrderToShiprocket(
+          {
+            email: process.env.SHIPROCKET_EMAIL,
+            password: process.env.SHIPROCKET_PASSWORD,
+            pickupLocation: process.env.SHIPROCKET_PICKUP_LOCATION,
+            channel: process.env.SHIPROCKET_CHANNEL,
+          },
+          order,
+          pending,
+        );
+        if (order.shipment) saveAdminStore(state);
+        saveCheckout(pending);
+      });
     }
   }
   res.json({ ok: true });

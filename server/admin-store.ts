@@ -10,6 +10,11 @@ import type {
   SupportTicket,
 } from '../src/lib/admin-types';
 
+// Date.now() alone collides when many records are created in the same millisecond.
+let idCounter = 0;
+const stamp = (): string => `${Date.now().toString(36)}${(++idCounter).toString(36)}`;
+export const newId = (prefix: string): string => `${prefix}-${stamp()}`;
+
 const MIME_EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
@@ -66,7 +71,7 @@ export function createDefaultAdminStore(): AdminStoreState {
     tickets: [],
     settings: {
       atelierName: "Gamanchi's",
-      atelierSubtitle: 'The Soap Atelier',
+      atelierSubtitle: '',
       currencySymbol: '₹',
       lowStockDefault: 15,
       gstPercent: 12,
@@ -147,7 +152,7 @@ export function upsertProduct(state: AdminStoreState, raw: unknown, existingId?:
     : (existing?.category ?? 'Signature Bars');
 
   const product: AdminProduct = {
-    id: existing?.id ?? `prod-${Date.now().toString(36)}`,
+    id: existing?.id ?? newId('prod'),
     sku: cleanStr(body.sku, 40) ?? existing?.sku ?? `GAM-${Math.floor(100 + Math.random() * 900)}`,
     name,
     subtitle: optStr(body.subtitle, 120) || existing?.subtitle || 'Handcrafted Botanical Bar',
@@ -243,7 +248,7 @@ export function createOrder(state: AdminStoreState, raw: unknown): AdminOrder | 
 
   if (!customer) {
     customer = {
-      id: `cust-${Date.now().toString(36)}`,
+      id: newId('cust'),
       name: customerName,
       email: customerEmail,
       phone: optStr(body.phone, 40),
@@ -287,7 +292,7 @@ export function createOrder(state: AdminStoreState, raw: unknown): AdminOrder | 
   state.orders = [order, ...state.orders];
   state.notifications = [
     {
-      id: `notif-${Date.now().toString(36)}`,
+      id: newId('notif'),
       title: `New order #${order.id} received`,
       detail: `${order.customerName} placed an order for ₹${order.total.toLocaleString('en-IN')} via ${order.paymentMethod}.`,
       time: 'Just now',
@@ -323,6 +328,25 @@ export function updateOrderStatus(state: AdminStoreState, orderId: string, raw: 
   if (typeof body.notes === 'string') {
     order.notes = optStr(body.notes, 400);
   }
+  // Shipping/customer edits (validated; invalid values ignored) — callers sync these to Shiprocket.
+  const name = cleanStr(body.customerName, 120);
+  if (name) order.customerName = name;
+  const email = cleanStr(body.customerEmail, 160);
+  if (email && /^\S+@\S+\.\S+$/.test(email)) order.customerEmail = email;
+  const phoneRaw = typeof body.customerPhone === 'string' ? body.customerPhone : body.phone;
+  const phone = typeof phoneRaw === 'string' ? phoneRaw.replace(/\D/g, '').slice(-10) : '';
+  if (/^\d{10}$/.test(phone)) order.customerPhone = phone;
+  const address = cleanStr(body.shippingAddress, 300);
+  if (address) order.shippingAddress = address;
+  const city = cleanStr(body.shippingCity, 80);
+  if (city) order.shippingCity = city;
+  const shipState = cleanStr(body.shippingState, 80);
+  if (shipState) order.shippingState = shipState;
+  const postcode = cleanStr(body.shippingPostcode, 10);
+  if (postcode && /^\d{6}$/.test(postcode)) order.shippingPostcode = postcode;
+  if ((['UPI', 'Cashfree', 'Card', 'COD'] as const).includes(body.paymentMethod as AdminOrder['paymentMethod'])) {
+    order.paymentMethod = body.paymentMethod as AdminOrder['paymentMethod'];
+  }
   return order;
 }
 
@@ -339,7 +363,7 @@ export function upsertCustomer(state: AdminStoreState, raw: unknown, existingId?
     : (existing?.segment ?? 'New');
 
   const customer: AdminCustomer = {
-    id: existing?.id ?? `cust-${Date.now().toString(36)}`,
+    id: existing?.id ?? newId('cust'),
     name,
     email,
     phone: optStr(body.phone, 40) || existing?.phone || '',
@@ -381,7 +405,7 @@ export function upsertDiscount(state: AdminStoreState, raw: unknown, existingId?
     body.usageLimit === null || body.usageLimit === '' ? null : safeNum(body.usageLimit, 1, 100_000);
 
   const discount: AdminDiscount = {
-    id: existing?.id ?? `disc-${Date.now().toString(36)}`,
+    id: existing?.id ?? newId('disc'),
     code,
     description: optStr(body.description, 200) || existing?.description || `${code} offer`,
     type,
@@ -420,7 +444,7 @@ export function upsertCampaign(state: AdminStoreState, raw: unknown, existingId?
     : (existing?.status ?? 'Active');
 
   const campaign: AdminCampaign = {
-    id: existing?.id ?? `camp-${Date.now().toString(36)}`,
+    id: existing?.id ?? newId('camp'),
     title,
     channel,
     audience: optStr(body.audience, 80) || existing?.audience || 'All Customers',
@@ -515,5 +539,5 @@ export function parseAdminMediaUpload(raw: unknown): { filename: string; bytes: 
           .slice(0, 32)
       : 'product';
   const ext = MIME_EXT[match[1]];
-  return { filename: `prod_${slug}_${Date.now().toString(36)}.${ext}`, bytes };
+  return { filename: `prod_${slug}_${stamp()}.${ext}`, bytes };
 }

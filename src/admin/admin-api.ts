@@ -8,11 +8,10 @@ import type {
   OrderStatus,
   SalesPoint,
   ShipmentInfo,
-  StoreSettings,
   SupportTicket,
   TimeframeKey,
 } from '../lib/admin-types';
-import type { EditableContent, ImageKey } from '../lib/editable-content';
+import type { EditableContent } from '../lib/editable-content';
 import { setCachedContent } from '../lib/content';
 
 // GitHub Pages is static; when the admin API is hosted elsewhere, VITE_API_BASE points at it.
@@ -169,12 +168,6 @@ export const adminApi = {
     setCachedContent(saved);
     return saved;
   },
-  uploadSiteMedia: (key: ImageKey, dataUrl: string) =>
-    readJson<{ url: string }>('/api/media', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key, dataUrl }),
-    }),
   uploadProductMedia: (name: string, dataUrl: string) =>
     readJson<{ url: string }>('/api/admin/media', {
       method: 'POST',
@@ -217,12 +210,37 @@ export const adminApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
-  updateOrder: (id: string, payload: { status?: OrderStatus; notes?: string }) =>
-    readJson<{ state: AdminStoreState; order: AdminOrder }>(`/api/admin/orders/${encodeURIComponent(id)}`, {
+  updateOrder: (
+    id: string,
+    payload: {
+      status?: OrderStatus;
+      notes?: string;
+      customerName?: string;
+      customerEmail?: string;
+      customerPhone?: string;
+      shippingAddress?: string;
+      shippingCity?: string;
+      shippingState?: string;
+      shippingPostcode?: string;
+      paymentMethod?: AdminOrder['paymentMethod'];
+    },
+  ) =>
+    readJson<{
+      state: AdminStoreState;
+      order: AdminOrder;
+      shiprocket?: { ok: boolean; action: string; error?: string };
+    }>(`/api/admin/orders/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
+  /** Retries the Shiprocket sync for an order and pulls its tracking status back into admin. */
+  syncOrder: (id: string) =>
+    readJson<{
+      state: AdminStoreState;
+      order: AdminOrder;
+      shiprocket: { ok: boolean; action: string; error?: string };
+    }>(`/api/admin/orders/${encodeURIComponent(id)}/sync`, { method: 'POST' }),
   shipOrder: (
     id: string,
     payload: {
@@ -313,17 +331,5 @@ export const adminApi = {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(id ? { id } : {}),
-    }),
-
-  updateSettings: (payload: Partial<StoreSettings>) =>
-    readJson<{ state: AdminStoreState; settings: StoreSettings }>('/api/admin/settings', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
-
-  resetDemoData: () =>
-    readJson<{ state: AdminStoreState }>('/api/admin/reset', {
-      method: 'POST',
     }),
 };

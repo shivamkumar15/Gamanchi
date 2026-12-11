@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hashPassword } from './auth';
+import { createDefaultAdminStore } from './admin-store';
 import { DEFAULT_CONTENT } from '../src/lib/editable-content';
 import { onRequest } from '../functions/api/[[path]]';
 import worker from './worker';
@@ -251,4 +252,104 @@ test('worker entrypoint routes /api/* to API and static paths to ASSETS', async 
   });
   assert.equal(assetCalled, true);
   assert.equal(await staticRes.text(), '<html>spa</html>');
+});
+
+test('admin PATCH cancel mirrors onto Shiprocket, and /sync pulls tracking back', async () => {
+  const originalFetch = globalThis.fetch;
+  const srCalls: Array<{ url: string; body: string }> = [];
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url);
+    srCalls.push({ url: u, body: String(init?.body ?? '') });
+    const json = (data: unknown) =>
+      new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if (u.endsWith('/auth/login')) return json({ token: 'jwt' });
+    if (u.includes('/orders/cancel/shipment/awbs')) return json({ success: true });
+    if (u.includes('/orders/update/adhoc')) return json({ order_id: 777, success: true });
+    if (u.includes('/courier/track/shipment/')) {
+      return json({ tracking_data: { track_status: 'Delivered', awb_code: 'SR123' } });
+    }
+    return new Response('{}', { status: 404 });
+  }) as typeof fetch;
+
+  Object.assign(env, {
+    SHIPROCKET_EMAIL: 'store@example.com',
+    SHIPROCKET_PASSWORD: 'secret',
+    SHIPROCKET_PICKUP_LOCATION: 'Home',
+  });
+
+  const seedOrder = () => {
+    const state = createDefaultAdminStore();
+    state.orders = [
+      {
+        id: 'SOA90001',
+        customerId: 'cust-1',
+        customerName: 'Ananya Deshmukh',
+        customerEmail: 'ananya@example.com',
+        customerPhone: '9876543210',
+        shippingCity: 'Pune',
+        shippingState: 'Maharashtra',
+        shippingPostcode: '411001',
+        shippingAddress: '10 MG Road',
+        items: [{ productId: 'prod-kesar-haldi', name: 'Kesar Haldi Glow', qty: 1, price: 249, image: '' }],
+        subtotal: 249,
+        discountCode: null,
+        discountAmount: 0,
+        total: 249,
+        status: 'Shipped',
+        paymentMethod: 'UPI',
+        notes: '',
+        createdAt: '2026-12-04T00:00:00.000Z',
+        shipment: {
+          shipmentId: '42',
+          shiprocketOrderId: '777',
+          awb: 'SR123',
+          courier: 'Delhivery',
+          trackingUrl: '',
+          createdAt: '2026-12-04T00:00:00.000Z',
+        },
+      },
+    ];
+    db.set('admin-store', JSON.stringify(state));
+  };
+
+  try {
+    const { token } = (await (await call('/api/login', post({ username: 'admin', password: 'correct horse' }))).json()) as {
+      token: string;
+    };
+    const auth = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+
+    seedOrder();
+    srCalls.length = 0;
+    const cancelRes = await call('/api/admin/orders/SOA90001', {
+      method: 'PATCH',
+      headers: auth,
+      body: JSON.stringify({ status: 'Cancelled' }),
+    });
+    assert.equal(cancelRes.status, 200);
+    const cancelled = (await cancelRes.json()) as {
+      order: { status: string; shipment?: { cancelledAt?: string } };
+      shiprocket: { ok: boolean; action: string; error?: string };
+    };
+    assert.equal(cancelled.order.status, 'Cancelled');
+    assert.equal(cancelled.shiprocket.action, 'cancelled');
+    assert.ok(cancelled.order.shipment?.cancelledAt);
+    assert.ok(srCalls.some((c) => c.url.includes('/orders/cancel/shipment/awbs') && c.body.includes('SR123')));
+
+    seedOrder();
+    srCalls.length = 0;
+    const syncRes = await call('/api/admin/orders/SOA90001/sync', { method: 'POST', headers: auth });
+    assert.equal(syncRes.status, 200);
+    const synced = (await syncRes.json()) as {
+      order: { status: string; shipment?: { status?: string } };
+      shiprocket: { ok: boolean; error?: string };
+    };
+    assert.equal(synced.shiprocket.error, undefined);
+    assert.equal(synced.order.shipment?.status, 'Delivered');
+    assert.equal(synced.order.status, 'Delivered');
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete (env as Record<string, unknown>).SHIPROCKET_EMAIL;
+    delete (env as Record<string, unknown>).SHIPROCKET_PASSWORD;
+    delete (env as Record<string, unknown>).SHIPROCKET_PICKUP_LOCATION;
+  }
 });

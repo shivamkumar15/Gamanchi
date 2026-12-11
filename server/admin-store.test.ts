@@ -92,6 +92,36 @@ test('createOrder deducts stock, applies valid discount, updates customer and st
   assert.equal(shipped?.notes, 'Signed');
 });
 
+test('updateOrderStatus applies valid shipping edits and ignores invalid ones', () => {
+  const state = createDefaultAdminStore();
+  state.products[0].stock = 10;
+  const order = createOrder(state, {
+    customerName: 'Meera Joshi',
+    customerEmail: 'meera@example.com',
+    shippingCity: 'Pune',
+    items: [{ productId: state.products[0].id, qty: 1 }],
+    paymentMethod: 'COD',
+  });
+  assert.ok(order);
+
+  const edited = updateOrderStatus(state, order.id, {
+    customerPhone: '+91 98765-43210',
+    shippingAddress: '9 FC Road, Shivajinagar',
+    shippingState: 'Maharashtra',
+    shippingPostcode: '411005',
+    customerEmail: 'not-an-email',
+  });
+  assert.equal(edited?.customerPhone, '9876543210');
+  assert.equal(edited?.shippingAddress, '9 FC Road, Shivajinagar');
+  assert.equal(edited?.shippingState, 'Maharashtra');
+  assert.equal(edited?.shippingPostcode, '411005');
+  assert.equal(edited?.customerEmail, 'meera@example.com');
+
+  const ignored = updateOrderStatus(state, order.id, { shippingPostcode: '123', customerPhone: '12345' });
+  assert.equal(ignored?.shippingPostcode, '411005');
+  assert.equal(ignored?.customerPhone, '9876543210');
+});
+
 test('customers, discounts, campaigns, tickets, settings and media upload validate cleanly', () => {
   const state = createDefaultAdminStore();
 

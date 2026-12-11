@@ -50,6 +50,19 @@ export function saveAdminStore(state: AdminStoreState): void {
   writeAtomic(STORE_FILE, `${JSON.stringify(state, null, 2)}\n`);
 }
 
+// Serializes load→mutate→save sequences that await external calls in between
+// (Shiprocket/Cashfree), so two such requests cannot interleave and lose writes.
+// Pure-synchronous handlers cannot interleave in Node's single thread and skip this.
+let storeChain: Promise<unknown> = Promise.resolve();
+export function withStoreLock<T>(fn: () => Promise<T>): Promise<T> {
+  const run = storeChain.then(fn, fn);
+  storeChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
 export function saveAdminMedia(filename: string, bytes: Uint8Array): void {
   writeAtomic(path.join(ADMIN_MEDIA_DIR, filename), bytes);
 }

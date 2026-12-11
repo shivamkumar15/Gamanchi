@@ -1,0 +1,24 @@
+name: Uptime check
+
+# GitHub cron minimum interval is 5 minutes and can drift under load.
+# For 1-minute checks reacting in under a minute, also add the site to a
+# dedicated uptime service (e.g. UptimeRobot free tier) pointing at
+# https://gamanchis.com/api/health?deep=1 — this workflow is the backup that
+# also posts to ALERT_WEBHOOK_URL.
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check live site
+        env:
+          RUN_ONCE: '1'
+          SITE_URL: https://gamanchis.com
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: node scripts/monitor.mjs

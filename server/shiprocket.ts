@@ -20,6 +20,17 @@ export interface ShipInput {
   weight?: unknown;
 }
 
+/** Fetch with a hard timeout so a stalled Shiprocket cannot hang checkout/admin requests. */
+async function fetchTimeout(url: string, init: RequestInit, ms = 8000): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const clean = (value: unknown, max: number): string | null =>
   typeof value === 'string' && value.trim().length > 0 && value.length <= max ? value.trim() : null;
 
@@ -43,7 +54,7 @@ async function readApiError(response: Response, prefix: string): Promise<string>
 }
 
 async function login(config: ShiprocketConfig): Promise<string> {
-  const response = await fetch(`${API}/auth/login`, {
+  const response = await fetchTimeout(`${API}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: config.email, password: config.password }),
@@ -63,7 +74,7 @@ function splitName(fullName: string): { first: string; last: string } {
 }
 
 async function fetchPickupLocations(token: string): Promise<string[]> {
-  const response = await fetch(`${API}/settings/company/pickup`, {
+  const response = await fetchTimeout(`${API}/settings/company/pickup`, {
     method: 'GET',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
   });
@@ -79,21 +90,23 @@ async function fetchPickupLocations(token: string): Promise<string[]> {
 
 interface AdhocResponse {
   shipment_id?: unknown;
+  order_id?: unknown;
   awb_code?: unknown;
   awb?: unknown;
   courier_name?: unknown;
   message?: unknown;
   errors?: unknown;
-  shipments?: Array<{ id?: unknown; awb?: unknown; courier?: unknown }>;
-  payload?: { shipment_id?: unknown; awb_code?: unknown; courier_name?: unknown };
+  shipments?: Array<{ id?: unknown; order_id?: unknown; awb?: unknown; courier?: unknown }>;
+  payload?: { shipment_id?: unknown; order_id?: unknown; awb_code?: unknown; courier_name?: unknown };
   data?: { shipping_address?: Array<{ pickup_location?: unknown }> };
 }
 
 async function postAdhocOrder(
   token: string,
   payload: Record<string, unknown>,
+  path = 'orders/create/adhoc',
 ): Promise<{ ok: boolean; status: number; data: AdhocResponse | null; errorText?: string }> {
-  const response = await fetch(`${API}/orders/create/adhoc`, {
+  const response = await fetchTimeout(`${API}/${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify(payload),
@@ -116,12 +129,12 @@ async function postAdhocOrder(
   return { ok: true, status: response.status, data };
 }
 
-/** Creates an ad-hoc shipment and returns the identifiers to store on the order. */
-export async function createShipment(
+/** Ad-hoc create/update payload. `order_id` is our SOA id, as passed at creation. */
+function buildAdhocPayload(
   config: ShiprocketConfig,
   order: AdminOrder,
   input: ShipInput,
-): Promise<ShipmentInfo> {
+): Record<string, unknown> {
   const postcode = clean(input.postcode, 10);
   if (!postcode || !/^\d{6}$/.test(postcode)) throw new Error('A valid 6-digit delivery PIN code is required.');
   const state = clean(input.state, 80);
@@ -129,7 +142,6 @@ export async function createShipment(
   const phone = clean(input.phone, 15);
   if (!phone || !/^\d{10}$/.test(phone)) throw new Error('A valid 10-digit mobile number is required.');
 
-  const token = await login(config);
   const { first, last } = splitName(order.customerName);
   const orderDate = new Date(order.createdAt || Date.now()).toISOString().slice(0, 16).replace('T', ' ');
   const itemsSubTotal = order.items.reduce((sum, item) => sum + item.price * item.qty, 0);
@@ -169,10 +181,28 @@ export async function createShipment(
   if (config.channel && /^\d+$/.test(config.channel.trim())) {
     payload.channel_id = Number(config.channel.trim());
   }
+  return payload;
+}
+
+function parseIds(data: AdhocResponse | null): { shipmentId?: unknown; shiprocketOrderId?: unknown } {
+  return {
+    shipmentId: data?.shipment_id ?? data?.shipments?.[0]?.id ?? data?.payload?.shipment_id,
+    shiprocketOrderId: data?.order_id ?? data?.shipments?.[0]?.order_id ?? data?.payload?.order_id,
+  };
+}
+
+/** Creates an ad-hoc shipment and returns the identifiers to store on the order. */
+export async function createShipment(
+  config: ShiprocketConfig,
+  order: AdminOrder,
+  input: ShipInput,
+): Promise<ShipmentInfo> {
+  const payload = buildAdhocPayload(config, order, input); // validates address before any API call
+  const token = await login(config);
 
   let res = await postAdhocOrder(token, payload);
   let data = res.data;
-  let shipmentId = data?.shipment_id ?? data?.shipments?.[0]?.id ?? data?.payload?.shipment_id;
+  let { shipmentId } = parseIds(data);
 
   const wrongPickupMsg = `${res.errorText ?? ''} ${typeof data?.message === 'string' ? data.message : ''}`;
   if ((!res.ok || shipmentId === undefined || shipmentId === null || shipmentId === '') && /pickup location/i.test(wrongPickupMsg)) {
@@ -190,7 +220,7 @@ export async function createShipment(
     payload.pickup_location = resolvedLocation;
     res = await postAdhocOrder(token, payload);
     data = res.data;
-    shipmentId = data?.shipment_id ?? data?.shipments?.[0]?.id ?? data?.payload?.shipment_id;
+    shipmentId = parseIds(data).shipmentId;
   }
 
   if (!res.ok) throw new Error(res.errorText ?? `Shiprocket order creation failed (${res.status}).`);
@@ -223,13 +253,252 @@ export async function createShipment(
       : typeof data?.payload?.courier_name === 'string'
         ? data.payload.courier_name
         : '';
+  const shiprocketOrderId = parseIds(data).shiprocketOrderId;
   return {
     shipmentId: String(shipmentId),
+    ...(shiprocketOrderId !== undefined && shiprocketOrderId !== null && shiprocketOrderId !== ''
+      ? { shiprocketOrderId: String(shiprocketOrderId) }
+      : {}),
     awb: rawAwb,
     courier,
     trackingUrl: rawAwb ? `https://shiprocket.co/tracking/${encodeURIComponent(rawAwb)}` : '',
     createdAt: new Date().toISOString(),
   };
+}
+
+async function srPost(token: string, path: string, body: Record<string, unknown>): Promise<void> {
+  const response = await fetchTimeout(`${API}/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(await readApiError(response, `Shiprocket ${path} failed`));
+}
+
+/**
+ * Cancels the shipment remotely. With an AWB, use the AWB endpoint; otherwise
+ * cancel by Shiprocket order id (`ids`), falling back to the shipment id for
+ * shipments created before order ids were stored.
+ */
+export async function cancelShipment(config: ShiprocketConfig, shipment: ShipmentInfo): Promise<void> {
+  const token = await login(config);
+  const errors: string[] = [];
+  if (shipment.awb) {
+    try {
+      await srPost(token, 'orders/cancel/shipment/awbs', { awbs: [shipment.awb] });
+      return;
+    } catch (err) {
+      errors.push(err instanceof Error ? err.message : String(err));
+    }
+  }
+  const rawId = shipment.shiprocketOrderId ?? shipment.shipmentId;
+  const id = /^\d+$/.test(rawId) ? Number(rawId) : rawId;
+  try {
+    await srPost(token, 'orders/cancel', { ids: [id] });
+  } catch (err) {
+    errors.push(err instanceof Error ? err.message : String(err));
+    throw new Error(errors.join(' '));
+  }
+}
+
+/** Pushes edited order/address fields to Shiprocket (`orders/update/adhoc`, before AWB assignment). */
+export async function updateShipment(
+  config: ShiprocketConfig,
+  order: AdminOrder,
+  input?: ShipInput,
+): Promise<ShipmentInfo> {
+  const existing = order.shipment;
+  if (!existing) throw new Error('No Shiprocket shipment to update.');
+  const payload = buildAdhocPayload(config, order, {
+    postcode: order.shippingPostcode ?? input?.postcode,
+    state: order.shippingState ?? input?.state,
+    phone: order.customerPhone ?? input?.phone,
+    length: input?.length,
+    breadth: input?.breadth,
+    height: input?.height,
+    weight: input?.weight,
+  });
+  const token = await login(config);
+  const res = await postAdhocOrder(token, payload, 'orders/update/adhoc');
+  if (!res.ok) throw new Error(res.errorText ?? `Shiprocket order update failed (${res.status}).`);
+  const ids = parseIds(res.data);
+  const awb =
+    typeof res.data?.awb_code === 'string'
+      ? res.data.awb_code
+      : typeof res.data?.awb === 'string'
+        ? res.data.awb
+        : existing.awb;
+  const courier =
+    typeof res.data?.courier_name === 'string' && res.data.courier_name
+      ? res.data.courier_name
+      : existing.courier;
+  return {
+    ...existing,
+    ...(ids.shiprocketOrderId !== undefined && ids.shiprocketOrderId !== null && ids.shiprocketOrderId !== ''
+      ? { shiprocketOrderId: String(ids.shiprocketOrderId) }
+      : {}),
+    awb,
+    courier,
+    trackingUrl: awb ? `https://shiprocket.co/tracking/${encodeURIComponent(awb)}` : existing.trackingUrl,
+  };
+}
+
+/** First string value under any of `keys` (case-insensitive), searching nested objects/arrays. */
+function findString(value: unknown, keys: string[], depth = 0): string | undefined {
+  if (!value || typeof value !== 'object' || depth > 6) return undefined;
+  const wanted = new Set(keys.map((k) => k.toLowerCase()));
+  const entries = Array.isArray(value)
+    ? value.map((item, i) => [String(i), item] as const)
+    : Object.entries(value as Record<string, unknown>);
+  for (const [key, val] of entries) {
+    if (typeof val === 'string' && val && wanted.has(key.toLowerCase())) return val;
+  }
+  for (const [, val] of entries) {
+    const found = findString(val, keys, depth + 1);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** Pulls carrier status/awb/courier from Shiprocket tracking (by shipment id, then AWB). */
+export async function fetchTracking(
+  config: ShiprocketConfig,
+  shipment: ShipmentInfo,
+): Promise<{ carrierStatus?: string; awb?: string; courier?: string }> {
+  const token = await login(config);
+  const paths = [
+    `courier/track/shipment/${encodeURIComponent(shipment.shipmentId)}`,
+    ...(shipment.awb ? [`courier/track/awb/${encodeURIComponent(shipment.awb)}`] : []),
+  ];
+  let lastError = '';
+  for (const path of paths) {
+    const response = await fetchTimeout(`${API}/${path}`, {
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) {
+      lastError = await readApiError(response, 'Shiprocket tracking failed');
+      continue;
+    }
+    const data = (await response.json().catch(() => null)) as unknown;
+    const carrierStatus = findString(data, ['track_status', 'shipment_status', 'current_status', 'status']);
+    if (carrierStatus || findString(data, ['awb_code', 'awb'])) {
+      return {
+        carrierStatus,
+        awb: findString(data, ['awb_code', 'awb']),
+        courier: findString(data, ['courier_name', 'courier']),
+      };
+    }
+    lastError = 'Shiprocket tracking returned no status.';
+  }
+  throw new Error(lastError || 'Shiprocket tracking failed.');
+}
+
+/** Forward-only mapping of carrier status onto our order statuses. */
+export function mapCarrierStatus(carrierStatus: string): 'Shipped' | 'Delivered' | 'Cancelled' | undefined {
+  const s = carrierStatus.toLowerCase();
+  if (s.includes('delivered')) return 'Delivered';
+  if (s.includes('cancel')) return 'Cancelled';
+  if (/(out for delivery|in transit|picked|shipped|dispatched)/.test(s)) return 'Shipped';
+  return undefined;
+}
+
+export type ShiprocketSyncAction = 'created' | 'cancelled' | 'updated' | 'tracked' | 'none';
+export interface ShiprocketSyncResult {
+  action: ShiprocketSyncAction;
+  error?: string;
+}
+
+/** Order fields whose edits are pushed to Shiprocket via `orders/update/adhoc`. */
+export const SHIPROCKET_SYNC_FIELDS = [
+  'customerName',
+  'customerEmail',
+  'customerPhone',
+  'shippingAddress',
+  'shippingCity',
+  'shippingState',
+  'shippingPostcode',
+  'paymentMethod',
+] as const;
+
+/**
+ * Mirrors an admin order change onto Shiprocket, mutating `order` in place:
+ * Cancelled -> cancel remotely, Shipped without a shipment -> create,
+ * shipping-field edits -> update, optionally refresh tracking back into admin.
+ * Failures are stamped on `order.shipment.syncError` and returned, never thrown,
+ * so the admin save always succeeds and can be retried via the sync endpoint.
+ */
+export async function syncOrderChangeToShiprocket(
+  config: Partial<ShiprocketConfig>,
+  order: AdminOrder,
+  opts: { prev?: AdminOrder; forceUpdate?: boolean; refreshTracking?: boolean } = {},
+): Promise<ShiprocketSyncResult> {
+  const shipment = order.shipment;
+  const cancelled = order.status === 'Cancelled';
+  const needsCreate = order.status === 'Shipped' && (!shipment || shipment.cancelledAt);
+  const needsCancel = cancelled && shipment && !shipment.cancelledAt;
+  const fieldsChanged =
+    opts.prev !== undefined &&
+    SHIPROCKET_SYNC_FIELDS.some((f) => opts.prev?.[f] !== order[f]);
+  const needsUpdate =
+    !cancelled && !!shipment && !shipment.cancelledAt && (opts.forceUpdate || fieldsChanged);
+  const needsTrack = !!opts.refreshTracking && !!shipment && !shipment.cancelledAt && !needsCancel;
+
+  if (!needsCreate && !needsCancel && !needsUpdate && !needsTrack) return { action: 'none' };
+  if (!config.email || !config.password || !config.pickupLocation) {
+    const error = 'Shiprocket is not configured.';
+    if (order.shipment) order.shipment.syncError = error;
+    return { action: 'none', error };
+  }
+  const full: ShiprocketConfig = {
+    email: config.email,
+    password: config.password,
+    pickupLocation: config.pickupLocation,
+    channel: config.channel,
+  };
+
+  let action: ShiprocketSyncAction = 'none';
+  try {
+    if (needsCancel) {
+      await cancelShipment(full, order.shipment!);
+      order.shipment!.cancelledAt = new Date().toISOString();
+      action = 'cancelled';
+    } else if (needsCreate) {
+      order.shipment = await createShipment(full, order, {
+        postcode: order.shippingPostcode,
+        state: order.shippingState,
+        phone: order.customerPhone,
+      });
+      action = 'created';
+    } else if (needsUpdate) {
+      order.shipment = await updateShipment(full, order);
+      action = 'updated';
+    }
+
+    if (needsTrack && order.shipment && !order.shipment.cancelledAt && order.status !== 'Cancelled') {
+      const tracked = await fetchTracking(full, order.shipment);
+      if (tracked.carrierStatus) order.shipment.status = tracked.carrierStatus;
+      if (tracked.awb && !order.shipment.awb) {
+        order.shipment.awb = tracked.awb;
+        order.shipment.trackingUrl = `https://shiprocket.co/tracking/${encodeURIComponent(tracked.awb)}`;
+      }
+      if (tracked.courier && !order.shipment.courier) order.shipment.courier = tracked.courier;
+      const mapped = tracked.carrierStatus ? mapCarrierStatus(tracked.carrierStatus) : undefined;
+      // Forward-only: never move Delivered/Cancelled backwards from a tracking poll.
+      if (mapped === 'Delivered') order.status = 'Delivered';
+      else if (mapped === 'Cancelled' && order.status !== 'Delivered') order.status = 'Cancelled';
+      else if (mapped === 'Shipped' && order.status === 'Processing') order.status = 'Shipped';
+      if (action === 'none') action = 'tracked';
+    }
+    if (order.shipment) {
+      order.shipment.lastSyncedAt = new Date().toISOString();
+      delete order.shipment.syncError;
+    }
+    return { action };
+  } catch (err) {
+    const error = err instanceof Error ? err.message : 'Shiprocket sync failed.';
+    if (order.shipment) order.shipment.syncError = error;
+    return { action, error };
+  }
 }
 
 /** Non-blocking Shiprocket sync run after a Cashfree payment is confirmed. */

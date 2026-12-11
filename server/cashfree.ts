@@ -1,5 +1,6 @@
 // Cashfree Payment Gateway v3 client & checkout finalization (Node & Cloudflare Workers compatible).
 import type { AdminOrder, AdminStoreState, OrderLineItem } from '../src/lib/admin-types';
+import { newId } from './admin-store';
 import { validateIndianPhone, validateShippingAddress } from '../src/lib/address';
 import { BUNDLE_MIXES, FALLBACK_CATALOG, HANDLING_AND_OTHER_FEE } from '../src/lib/shopify';
 
@@ -84,6 +85,17 @@ const VARIANT_SKU_MAP: Record<string, string> = {
   '47803195523312': 'GAM-NC-01',
   '47855262236912': 'GAM-NC-02',
 };
+
+/** Fetch with a hard timeout so a stalled provider cannot hang the request (or a webhook retry). */
+async function fetchTimeout(url: string, init: RequestInit, ms = 8000): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 const clean = (value: unknown, max: number): string | null =>
   typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max ? value.trim() : null;
@@ -264,7 +276,7 @@ export async function createCashfreeOrder(
     order_note: `Gamanchi's order (${pending.items.reduce((sum, item) => sum + item.qty, 0)} item(s))`,
   };
 
-  const response = await fetch(`${cashfreeBaseUrl(config.mode)}/orders`, {
+  const response = await fetchTimeout(`${cashfreeBaseUrl(config.mode)}/orders`, {
     method: 'POST',
     headers: cashfreeHeaders(config),
     body: JSON.stringify(payload),
@@ -290,7 +302,7 @@ export async function fetchCashfreeOrder(
   config: CashfreeConfig,
   cfOrderId: string,
 ): Promise<{ orderStatus: string; orderAmount: number }> {
-  const response = await fetch(`${cashfreeBaseUrl(config.mode)}/orders/${encodeURIComponent(cfOrderId)}`, {
+  const response = await fetchTimeout(`${cashfreeBaseUrl(config.mode)}/orders/${encodeURIComponent(cfOrderId)}`, {
     method: 'GET',
     headers: cashfreeHeaders(config),
   });
@@ -385,7 +397,7 @@ export function finalizePaidCheckout(
   );
   if (!customer) {
     customer = {
-      id: `cust-${Date.now().toString(36)}`,
+      id: newId('cust'),
       name: pending.customerName,
       email: pending.customerEmail,
       phone: `+91 ${pending.phone}`,
@@ -452,7 +464,7 @@ export function finalizePaidCheckout(
   state.orders = [order, ...state.orders];
   state.notifications = [
     {
-      id: `notif-${Date.now().toString(36)}`,
+      id: newId('notif'),
       title: `New order #${order.id} received`,
       detail: `${order.customerName} placed an order for ₹${order.total.toLocaleString('en-IN')} via Cashfree.`,
       time: 'Just now',

@@ -1,13 +1,10 @@
 import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from 'react';
-import { Check, ExternalLink, Printer, Plus, Trash2, Truck, Upload, X } from 'lucide-react';
+import { Check, ExternalLink, Printer, Plus, RefreshCw, Trash2, Truck, Upload, X } from 'lucide-react';
 import type {
-  AdminCampaign,
   AdminCustomer,
   AdminDiscount,
   AdminOrder,
   AdminProduct,
-  CampaignChannel,
-  CampaignStatus,
   DiscountType,
   OrderStatus,
   ProductCategory,
@@ -341,10 +338,24 @@ export function OrderDetailModal({
   onClose,
   onUpdate,
   onShip,
+  onSync,
 }: {
   order: AdminOrder;
   onClose: () => void;
-  onUpdate: (orderId: string, payload: { status: OrderStatus; notes: string }) => Promise<void>;
+  onUpdate: (
+    orderId: string,
+    payload: {
+      status: OrderStatus;
+      notes: string;
+      customerName: string;
+      customerEmail: string;
+      customerPhone: string;
+      shippingAddress: string;
+      shippingCity: string;
+      shippingState: string;
+      shippingPostcode: string;
+    },
+  ) => Promise<void>;
   onShip?: (
     orderId: string,
     payload: {
@@ -354,31 +365,71 @@ export function OrderDetailModal({
       weight?: number;
     },
   ) => Promise<void>;
+  onSync?: (orderId: string) => Promise<void>;
 }) {
   const [status, setStatus] = useState<OrderStatus>(order.status);
   const [notes, setNotes] = useState(order.notes);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   const inferredPin = order.shippingPostcode ?? (/\b(\d{6})\b/.exec(order.shippingAddress)?.[1] || '');
   const [postcode, setPostcode] = useState(inferredPin);
   const [shipState, setShipState] = useState(order.shippingState ?? '');
   const [phone, setPhone] = useState(order.customerPhone ?? '');
+  const [custName, setCustName] = useState(order.customerName);
+  const [custEmail, setCustEmail] = useState(order.customerEmail);
+  const [address, setAddress] = useState(order.shippingAddress);
+  const [city, setCity] = useState(order.shippingCity);
   const [weight, setWeight] = useState('0.5');
   const [shippingBusy, setShippingBusy] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [shipError, setShipError] = useState('');
 
   useEffect(() => {
     setStatus(order.status);
     setNotes(order.notes);
-  }, [order.status, order.notes]);
+    setCustName(order.customerName);
+    setCustEmail(order.customerEmail);
+    setAddress(order.shippingAddress);
+    setCity(order.shippingCity);
+    setPhone(order.customerPhone ?? '');
+    setShipState(order.shippingState ?? '');
+    setPostcode(order.shippingPostcode ?? (/\b(\d{6})\b/.exec(order.shippingAddress)?.[1] || ''));
+  }, [order]);
 
   const handleSave = async () => {
+    setSaveError('');
     setSaving(true);
     try {
-      await onUpdate(order.id, { status, notes });
+      await onUpdate(order.id, {
+        status,
+        notes,
+        customerName: custName.trim(),
+        customerEmail: custEmail.trim(),
+        customerPhone: phone.replace(/\D/g, '').slice(-10),
+        shippingAddress: address.trim(),
+        shippingCity: city.trim(),
+        shippingState: shipState.trim(),
+        shippingPostcode: postcode.trim(),
+      });
       onClose();
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Could not update order.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSync = async () => {
+    if (!onSync) return;
+    setShipError('');
+    setSyncing(true);
+    try {
+      await onSync(order.id);
+    } catch (err) {
+      setShipError(err instanceof Error ? err.message : 'Could not sync with Shiprocket.');
+    } finally {
+      setSyncing(false);
     }
   };
 
@@ -413,10 +464,51 @@ export function OrderDetailModal({
             <p className="text-sm font-semibold text-[#232a1d]">{order.customerName}</p>
             <p className="text-[#5e574c]">{order.customerEmail}</p>
           </div>
-          <div>
-            <p className="uppercase tracking-wider text-[10px] text-[#7a7266] mb-1">Shipping & Payment</p>
-            <p className="text-[#232a1d]">{order.shippingAddress}</p>
-            <p className="text-[#5e574c] mt-0.5">Paid via {order.paymentMethod}</p>
+          <div className="space-y-2">
+            <p className="uppercase tracking-wider text-[10px] text-[#7a7266]">Shipping & Payment</p>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className={labelCls}>Full Name</label>
+                <input className={inputCls} value={custName} onChange={(e) => setCustName(e.target.value)} />
+              </div>
+              <div>
+                <label className={labelCls}>Email</label>
+                <input className={inputCls} value={custEmail} onChange={(e) => setCustEmail(e.target.value)} />
+              </div>
+              <div>
+                <label className={labelCls}>10-digit Phone</label>
+                <input
+                  className={inputCls}
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                  placeholder="9876543210"
+                  maxLength={10}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>PIN Code</label>
+                <input
+                  className={inputCls}
+                  value={postcode}
+                  onChange={(e) => setPostcode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="400001"
+                  maxLength={6}
+                />
+              </div>
+              <div className="col-span-2">
+                <label className={labelCls}>Address</label>
+                <input className={inputCls} value={address} onChange={(e) => setAddress(e.target.value)} />
+              </div>
+              <div>
+                <label className={labelCls}>City</label>
+                <input className={inputCls} value={city} onChange={(e) => setCity(e.target.value)} />
+              </div>
+              <div>
+                <label className={labelCls}>State</label>
+                <input className={inputCls} value={shipState} onChange={(e) => setShipState(e.target.value)} placeholder="Maharashtra" />
+              </div>
+            </div>
+            <p className="text-[#5e574c]">Paid via {order.paymentMethod} · edits sync to Shiprocket on save</p>
           </div>
         </div>
 
@@ -492,69 +584,79 @@ export function OrderDetailModal({
               <span>Shiprocket Dispatch</span>
             </div>
             {order.shipment ? (
-              <span className="rounded-full bg-[#e4eedb] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#2f5126]">
-                Shipment #{order.shipment.shipmentId}
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
+                  order.shipment.cancelledAt
+                    ? 'bg-[#fae6e4] text-[#8f2d23]'
+                    : 'bg-[#e4eedb] text-[#2f5126]'
+                }`}
+              >
+                {order.shipment.cancelledAt ? 'Cancelled on Shiprocket' : `Shipment #${order.shipment.shipmentId}`}
               </span>
             ) : null}
           </div>
 
           {order.shipment ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#4f493f]">
-              <div className="space-y-0.5">
-                <p>
-                  Courier: <strong className="text-[#232a1d]">{order.shipment.courier || 'Assigned on Shiprocket'}</strong>
-                </p>
-                {order.shipment.awb ? (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#4f493f]">
+                <div className="space-y-0.5">
                   <p>
-                    AWB: <strong className="text-[#232a1d]">{order.shipment.awb}</strong>
+                    Courier: <strong className="text-[#232a1d]">{order.shipment.courier || 'Assigned on Shiprocket'}</strong>
                   </p>
+                  {order.shipment.awb ? (
+                    <p>
+                      AWB: <strong className="text-[#232a1d]">{order.shipment.awb}</strong>
+                    </p>
+                  ) : null}
+                  {order.shipment.status ? (
+                    <p>
+                      Carrier status: <strong className="text-[#232a1d]">{order.shipment.status}</strong>
+                    </p>
+                  ) : null}
+                  {order.shipment.cancelledAt ? (
+                    <p className="text-[#9c3221]">
+                      Cancelled on Shiprocket · {new Date(order.shipment.cancelledAt).toLocaleString('en-IN')}
+                    </p>
+                  ) : order.shipment.lastSyncedAt ? (
+                    <p className="text-[#7a7266]">
+                      Last synced {new Date(order.shipment.lastSyncedAt).toLocaleString('en-IN')}
+                    </p>
+                  ) : null}
+                </div>
+                {order.shipment.trackingUrl ? (
+                  <a
+                    href={order.shipment.trackingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-xl border border-[#cfd8c5] bg-white px-3 py-1.5 text-xs font-medium text-[#2f3b26] hover:bg-[#eff4ea]"
+                  >
+                    Track Shipment <ExternalLink size={12} />
+                  </a>
                 ) : null}
               </div>
-              {order.shipment.trackingUrl ? (
-                <a
-                  href={order.shipment.trackingUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-xl border border-[#cfd8c5] bg-white px-3 py-1.5 text-xs font-medium text-[#2f3b26] hover:bg-[#eff4ea]"
+              {order.shipment.syncError ? (
+                <p className="text-xs text-[#9c3221]">Shiprocket sync failed: {order.shipment.syncError}</p>
+              ) : null}
+              {shipError ? <p className="text-xs text-[#9c3221]">{shipError}</p> : null}
+              {onSync ? (
+                <button
+                  type="button"
+                  disabled={syncing}
+                  onClick={handleSync}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#cfd8c5] bg-white px-3.5 py-2 text-xs font-medium text-[#2f3b26] hover:bg-[#eff4ea] disabled:opacity-50 cursor-pointer"
                 >
-                  Track Shipment <ExternalLink size={12} />
-                </a>
+                  <RefreshCw size={13} /> {syncing ? 'Syncing…' : 'Sync with Shiprocket'}
+                </button>
               ) : null}
             </div>
           ) : order.status === 'Cancelled' ? (
             <p className="text-xs text-[#7a7266]">Cancelled orders cannot be dispatched via Shiprocket.</p>
           ) : (
             <div className="space-y-3">
+              <p className="text-xs text-[#7a7266]">
+                Dispatch uses the shipping details above. Save the order first if you edited them.
+              </p>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-                <div>
-                  <label className={labelCls}>PIN Code</label>
-                  <input
-                    className={inputCls}
-                    value={postcode}
-                    onChange={(e) => setPostcode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    placeholder="400001"
-                    maxLength={6}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>State</label>
-                  <input
-                    className={inputCls}
-                    value={shipState}
-                    onChange={(e) => setShipState(e.target.value)}
-                    placeholder="Maharashtra"
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>10-digit Phone</label>
-                  <input
-                    className={inputCls}
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                    placeholder="9876543210"
-                    maxLength={10}
-                  />
-                </div>
                 <div>
                   <label className={labelCls}>Weight (kg)</label>
                   <input
@@ -579,6 +681,8 @@ export function OrderDetailModal({
             </div>
           )}
         </div>
+
+        {saveError ? <p className="text-xs text-[#9c3221]">{saveError}</p> : null}
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
           <button
@@ -1176,147 +1280,6 @@ export function DiscountModal({
             className="rounded-xl bg-[#2f3b26] px-5 py-2 text-xs font-medium text-white hover:bg-[#3f4e33] cursor-pointer"
           >
             {saving ? 'Saving…' : discount ? 'Save Offer' : 'Create Offer'}
-          </button>
-        </div>
-      </form>
-    </ModalShell>
-  );
-}
-
-/* ---------------------------- Campaign Modal ---------------------------- */
-
-export function CampaignModal({
-  campaign,
-  discounts,
-  onClose,
-  onSave,
-}: {
-  campaign: AdminCampaign | null;
-  discounts: AdminDiscount[];
-  onClose: () => void;
-  onSave: (payload: Partial<AdminCampaign>, existingId?: string) => Promise<void>;
-}) {
-  const [title, setTitle] = useState(campaign?.title ?? '');
-  const [channel, setChannel] = useState<CampaignChannel>(campaign?.channel ?? 'Email');
-  const [audience, setAudience] = useState(campaign?.audience ?? 'All Customers');
-  const [discountCode, setDiscountCode] = useState(campaign?.discountCode ?? '');
-  const [status, setStatus] = useState<CampaignStatus>(campaign?.status ?? 'Active');
-  const [scheduledDate, setScheduledDate] = useState(campaign?.scheduledDate ?? new Date().toISOString().slice(0, 10));
-  const [message, setMessage] = useState(campaign?.message ?? '');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setError('');
-    setSaving(true);
-    try {
-      await onSave(
-        {
-          title,
-          channel,
-          audience,
-          discountCode: discountCode || null,
-          status,
-          scheduledDate,
-          message,
-        },
-        campaign?.id,
-      );
-      onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save campaign');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <ModalShell
-      title={campaign ? `Edit "${campaign.title}"` : 'Create Marketing Campaign'}
-      subtitle="Promote special offers, seasonal soap launches, and gift sets."
-      onClose={onClose}
-    >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label className={labelCls}>Campaign Title *</label>
-          <input
-            className={inputCls}
-            placeholder="e.g. Festive Kesar & Neem Gift Launch"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            required
-          />
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          <div>
-            <label className={labelCls}>Channel</label>
-            <select className={inputCls} value={channel} onChange={(e) => setChannel(e.target.value as CampaignChannel)}>
-              <option value="Email">Email</option>
-              <option value="Instagram">Instagram</option>
-              <option value="WhatsApp">WhatsApp</option>
-              <option value="Store Banner">Store Banner</option>
-            </select>
-          </div>
-          <div>
-            <label className={labelCls}>Target Audience</label>
-            <select className={inputCls} value={audience} onChange={(e) => setAudience(e.target.value)}>
-              <option value="All Customers">All Customers</option>
-              <option value="VIP Buyers">VIP Buyers</option>
-              <option value="Repeat Buyers">Repeat Buyers</option>
-              <option value="First-time Visitors">First-time Visitors</option>
-            </select>
-          </div>
-          <div>
-            <label className={labelCls}>Linked Discount Code</label>
-            <select className={inputCls} value={discountCode} onChange={(e) => setDiscountCode(e.target.value)}>
-              <option value="">None</option>
-              {discounts.map((d) => (
-                <option key={d.id} value={d.code}>
-                  {d.code} ({d.type === 'percentage' ? `${d.value}% off` : d.type === 'fixed' ? `₹${d.value} off` : 'Free ship'})
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className={labelCls}>Status</label>
-            <select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as CampaignStatus)}>
-              <option value="Active">Active (Launch Now)</option>
-              <option value="Scheduled">Scheduled</option>
-              <option value="Draft">Save as Draft</option>
-              <option value="Completed">Completed</option>
-            </select>
-          </div>
-        </div>
-        <div>
-          <label className={labelCls}>Launch / Schedule Date</label>
-          <input type="date" className={inputCls} value={scheduledDate} onChange={(e) => setScheduledDate(e.target.value)} />
-        </div>
-        <div>
-          <label className={labelCls}>Campaign Copy</label>
-          <textarea
-            rows={3}
-            className={inputCls}
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            placeholder="Share the botanical story & offer details…"
-          />
-        </div>
-        {error ? <p className="text-xs text-[#b53726]">{error}</p> : null}
-        <div className="flex justify-end gap-2.5 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl border border-[#ddd6c8] bg-white px-4 py-2 text-xs font-medium text-[#4f493f] cursor-pointer"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={saving}
-            className="rounded-xl bg-[#2f3b26] px-5 py-2 text-xs font-medium text-white hover:bg-[#3f4e33] cursor-pointer"
-          >
-            {saving ? 'Saving…' : campaign ? 'Update Campaign' : 'Launch Campaign'}
           </button>
         </div>
       </form>

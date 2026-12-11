@@ -78,12 +78,17 @@ export async function signSession(username: string, secret: string): Promise<str
 export async function verifySession(token: string, username: string, secret: string): Promise<boolean> {
   const [payload, signature] = token.split('.');
   if (!payload || !signature) return false;
-  const valid = await crypto.subtle.verify(
-    'HMAC',
-    await hmacKey(secret, 'verify'),
-    buffer(fromBase64Url(signature)),
-    buffer(enc.encode(payload)),
-  );
+  let valid = false;
+  try {
+    valid = await crypto.subtle.verify(
+      'HMAC',
+      await hmacKey(secret, 'verify'),
+      buffer(fromBase64Url(signature)),
+      buffer(enc.encode(payload)),
+    );
+  } catch {
+    return false; // malformed base64url in a forged token must be a 401, not a 500
+  }
   if (!valid) return false;
   try {
     const data = JSON.parse(dec.decode(fromBase64Url(payload))) as { u?: unknown; exp?: unknown };
@@ -140,6 +145,12 @@ export class LoginLimiter {
 
   fail(ip: string): void {
     const now = Date.now();
+    // Bound map growth from rotating-IP bots: drop expired entries when large.
+    if (this.attempts.size > 5000) {
+      for (const [key, entry] of this.attempts) {
+        if (entry.until <= now) this.attempts.delete(key);
+      }
+    }
     const entry = this.attempts.get(ip);
     if (!entry || entry.until <= now) this.attempts.set(ip, { count: 1, until: now + this.windowMs });
     else entry.count += 1;

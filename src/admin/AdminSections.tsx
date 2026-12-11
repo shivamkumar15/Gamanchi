@@ -8,8 +8,6 @@ import {
   Download,
   Edit3,
   ExternalLink,
-  Image as ImageIcon,
-  Layers,
   Mail,
   MessageSquare,
   Minus,
@@ -18,31 +16,22 @@ import {
   RefreshCw,
   Search,
   Send,
-  Sliders,
-  Sparkles,
   Tag,
   Trash2,
   Users,
 } from 'lucide-react';
 import type {
-  AdminCampaign,
   AdminCustomer,
   AdminDiscount,
   AdminOrder,
   AdminProduct,
   AdminStoreState,
   OrderStatus,
-  StoreSettings,
   SupportTicket,
   TimeframeKey,
 } from '../lib/admin-types';
 import type { LabelId, SoapId } from '../lib/emberleaf-data';
-import {
-  DEFAULT_CONTENT,
-  type EditableContent,
-  IMAGE_KEYS,
-  type ImageKey,
-} from '../lib/editable-content';
+import type { EditableContent } from '../lib/editable-content';
 import { SalesOverviewChart } from './AdminCharts';
 import { buildSalesSeriesFromOrders, downloadCsv, formatINR } from './admin-api';
 
@@ -70,22 +59,18 @@ export function OrderStatusPill({ status }: { status: OrderStatus }) {
 
 export function ProductsView({
   products,
-  initialFilter = 'all',
   onAdd,
   onEdit,
   onDelete,
   onQuickStock,
 }: {
   products: AdminProduct[];
-  initialFilter?: 'all' | 'low-stock';
   onAdd: () => void;
   onEdit: (p: AdminProduct) => void;
   onDelete: (id: string) => Promise<void>;
   onQuickStock: (p: AdminProduct, delta: number) => Promise<void>;
 }) {
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<string>('All');
-  const [stockFilter, setStockFilter] = useState<'all' | 'low-stock' | 'draft'>(initialFilter);
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
 
   const filtered = products.filter((p) => {
@@ -94,12 +79,7 @@ export function ProductsView({
       p.name.toLowerCase().includes(query.toLowerCase()) ||
       p.sku.toLowerCase().includes(query.toLowerCase()) ||
       p.scentNotes.toLowerCase().includes(query.toLowerCase());
-    const matchesCat = category === 'All' || p.category === category;
-    const matchesStock =
-      stockFilter === 'all' ||
-      (stockFilter === 'low-stock' && p.stock <= p.lowStockThreshold) ||
-      (stockFilter === 'draft' && p.status === 'Draft');
-    return matchesQuery && matchesCat && matchesStock;
+    return matchesQuery;
   });
 
   const lowCount = products.filter((p) => p.stock <= p.lowStockThreshold).length;
@@ -149,37 +129,6 @@ export function ProductsView({
               placeholder="Search bars, SKU, scents…"
               className="rounded-xl border border-[#e0d9cc] bg-white pl-8 pr-3 py-1.5 text-xs text-[#221b14] focus:border-[#4b5f3d] focus:outline-none w-56"
             />
-          </div>
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            className="rounded-xl border border-[#e0d9cc] bg-white px-3 py-1.5 text-xs text-[#3b352c] focus:outline-none"
-          >
-            <option value="All">All Categories</option>
-            <option value="Signature Bars">Signature Bars</option>
-            <option value="Botanical Scrubs">Botanical Scrubs</option>
-            <option value="Gift Sets">Gift Sets</option>
-            <option value="Limited Batch">Limited Batch</option>
-          </select>
-          <div className="flex rounded-xl border border-[#e0d9cc] bg-[#f5f1e9] p-0.5 text-xs">
-            {(
-              [
-                ['all', 'All'],
-                ['low-stock', `Low Stock (${lowCount})`],
-                ['draft', 'Drafts'],
-              ] as const
-            ).map(([k, lbl]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setStockFilter(k)}
-                className={`rounded-lg px-2.5 py-1 text-xs cursor-pointer transition ${
-                  stockFilter === k ? 'bg-white text-[#232a1d] font-medium shadow-xs' : 'text-[#6f685d]'
-                }`}
-              >
-                {lbl}
-              </button>
-            ))}
           </div>
         </div>
         <div className="flex rounded-xl border border-[#e0d9cc] bg-[#f5f1e9] p-0.5 text-xs">
@@ -827,134 +776,7 @@ export function DiscountsView({
   );
 }
 
-/* ============================ 5. MARKETING ============================= */
-
-export function MarketingView({
-  campaigns,
-  onCreate,
-  onEdit,
-  onToggleStatus,
-  onDelete,
-}: {
-  campaigns: AdminCampaign[];
-  onCreate: () => void;
-  onEdit: (c: AdminCampaign) => void;
-  onToggleStatus: (c: AdminCampaign) => Promise<void>;
-  onDelete: (id: string) => Promise<void>;
-}) {
-  const totalAttributed = campaigns.reduce((s, c) => s + c.revenueAttributed, 0);
-  const totalReach = campaigns.reduce((s, c) => s + c.reach, 0);
-
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-[#232a1d]" style={{ fontFamily: 'var(--serif)' }}>
-            Marketing &amp; Campaigns
-          </h1>
-          <p className="text-xs text-[#6f685d] mt-0.5">
-            Total Reach: {totalReach.toLocaleString('en-IN')} · Attributed Revenue: {formatINR(totalAttributed)}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onCreate}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#2f3b26] px-4 py-2 text-xs font-medium text-white hover:bg-[#3f4e33] cursor-pointer"
-        >
-          <Sparkles size={14} /> Create Campaign
-        </button>
-      </div>
-
-      {campaigns.length === 0 ? (
-        <div className={`${cardCls} p-12 text-center text-sm text-[#6f685d]`}>
-          No marketing campaigns yet. Create one to launch a seasonal or festive offer.
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {campaigns.map((c) => (
-            <div key={c.id} className={`${cardCls} p-5 flex flex-col justify-between gap-4`}>
-              <div>
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2 text-[11px] font-medium text-[#6f685d]">
-                      <span className="rounded-md bg-[#f2ede3] px-2 py-0.5 text-[#3f4936]">{c.channel}</span>
-                      <span>· {c.audience}</span>
-                      {c.discountCode ? (
-                        <span className="rounded-md bg-[#eef3ea] px-2 py-0.5 text-[#355529]">Code: {c.discountCode}</span>
-                      ) : null}
-                    </div>
-                    <h3 className="text-lg font-semibold text-[#232a1d] mt-2" style={{ fontFamily: 'var(--serif)' }}>
-                      {c.title}
-                    </h3>
-                  </div>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                      c.status === 'Active'
-                        ? 'bg-[#e6f3e4] text-[#315b29]'
-                        : c.status === 'Scheduled'
-                          ? 'bg-[#faefd7] text-[#8c5d14]'
-                          : 'bg-[#eeeae2] text-[#6b6459]'
-                    }`}
-                  >
-                    {c.status}
-                  </span>
-                </div>
-                <p className="text-xs text-[#5e574c] mt-2 leading-relaxed">{c.message}</p>
-              </div>
-
-              <div className="space-y-3">
-                <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#f6f2ea] px-3.5 py-2.5 text-xs">
-                  <div>
-                    <p className="text-[10px] text-[#7a7266]">Reach</p>
-                    <p className="font-semibold text-[#232a1d]">{c.reach.toLocaleString('en-IN')}</p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] text-[#7a7266]">Clicks</p>
-                    <p className="font-semibold text-[#232a1d]">{c.clicks.toLocaleString('en-IN')}</p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] text-[#7a7266]">Revenue</p>
-                    <p className="font-semibold text-[#315b29]">{formatINR(c.revenueAttributed)}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between text-xs pt-1 border-t border-[#efe9de]">
-                  <span className="text-[#7a7266]">Date: {c.scheduledDate}</span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void onToggleStatus(c)}
-                      className="rounded-lg border border-[#ddd6c8] bg-white px-2.5 py-1 text-[11px] font-medium text-[#2f3b26] hover:bg-[#f2ede3] cursor-pointer"
-                    >
-                      {c.status === 'Active' ? 'Pause' : 'Activate'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onEdit(c)}
-                      className="rounded-lg px-2 py-1 text-[11px] font-medium text-[#3d5230] hover:underline cursor-pointer"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void onDelete(c.id)}
-                      className="rounded-lg p-1 text-[#8d6b64] hover:text-[#b53726] cursor-pointer"
-                      aria-label={`Delete ${c.title}`}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/* ============================ 6. ANALYTICS ============================= */
+/* ============================ 5. ANALYTICS ============================= */
 
 export function AnalyticsView({
   state,
@@ -1088,37 +910,16 @@ export function AnalyticsView({
   );
 }
 
-/* ============================= 7. SETTINGS ============================= */
-
-const IMAGE_LABELS: Record<ImageKey, string> = {
-  logo: 'Site logo',
-  soap_l: 'Left soap bar',
-  soap_r: 'Right soap bar',
-  i_haldi: 'Haldi',
-  i_tulsi: 'Tulsi',
-  i_kesar: 'Kesar',
-  i_sandal: 'Red sandalwood',
-  i_neem: 'Neem',
-};
+/* ============================= 6. SETTINGS ============================= */
 
 export function SettingsView({
   content,
-  settings,
   onSaveContent,
-  onUploadSiteMedia,
-  onSaveSettings,
-  onResetDemo,
 }: {
   content: EditableContent;
-  settings: StoreSettings;
   onSaveContent: (next: EditableContent) => Promise<void>;
-  onUploadSiteMedia: (key: ImageKey, file: File) => Promise<string>;
-  onSaveSettings: (next: Partial<StoreSettings>) => Promise<void>;
-  onResetDemo: () => Promise<void>;
 }) {
-  const [tab, setTab] = useState<'content' | 'media' | 'preferences'>('content');
   const [draft, setDraft] = useState<EditableContent>(content);
-  const [prefDraft, setPrefDraft] = useState<StoreSettings>(settings);
   const [saving, setSaving] = useState(false);
 
   const setBrand = (key: keyof EditableContent['brand'], val: string) =>
@@ -1144,16 +945,6 @@ export function SettingsView({
     }
   };
 
-  const handleSavePrefs = async (e: FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      await onSaveSettings(prefDraft);
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const inputCls =
     'w-full rounded-xl border border-[#ddd6c8] bg-white px-3.5 py-2 text-sm text-[#221b14] focus:border-[#4b5f3d] focus:outline-none';
 
@@ -1165,7 +956,7 @@ export function SettingsView({
             Settings &amp; Storefront CMS
           </h1>
           <p className="text-xs text-[#6f685d] mt-0.5">
-            Edit live storefront copy, botanical images, and atelier preferences.
+            Edit live storefront copy.
           </p>
         </div>
         <a
@@ -1176,29 +967,7 @@ export function SettingsView({
         </a>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {(
-          [
-            ['content', 'Storefront Content', Layers],
-            ['media', 'Media & Botanicals', ImageIcon],
-            ['preferences', 'Atelier Preferences', Sliders],
-          ] as const
-        ).map(([id, lbl, Icon]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id)}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-medium cursor-pointer transition ${
-              tab === id ? 'bg-[#2f3b26] text-white' : 'bg-[#fcfaf6] border border-[#e3ddd2] text-[#4f493f]'
-            }`}
-          >
-            <Icon size={14} /> {lbl}
-          </button>
-        ))}
-      </div>
-
-      {tab === 'content' ? (
-        <form onSubmit={handleSaveContent} className="space-y-5">
+      <form onSubmit={handleSaveContent} className="space-y-5">
           <div className={`${cardCls} p-5 space-y-4`}>
             <h2 className="text-base font-semibold text-[#232a1d]" style={{ fontFamily: 'var(--serif)' }}>
               Brand &amp; Contact Information
@@ -1292,155 +1061,12 @@ export function SettingsView({
               {saving ? 'Publishing…' : 'Publish Storefront Changes'}
             </button>
           </div>
-        </form>
-      ) : tab === 'media' ? (
-        <div className={`${cardCls} p-5 space-y-4`}>
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-[#232a1d]" style={{ fontFamily: 'var(--serif)' }}>
-              Storefront Images &amp; Cutouts
-            </h2>
-            <button
-              type="button"
-              onClick={() => void onSaveContent(draft)}
-              className="rounded-xl bg-[#2f3b26] px-4 py-2 text-xs font-medium text-white hover:bg-[#3f4e33] cursor-pointer"
-            >
-              Save Image Changes
-            </button>
-          </div>
-          <div className="divide-y divide-[#efe9de]">
-            {IMAGE_KEYS.map((key) => (
-              <div key={key} className="flex flex-wrap items-center gap-4 py-3">
-                <img
-                  src={draft.images[key]}
-                  alt={IMAGE_LABELS[key]}
-                  className="h-12 w-12 rounded-xl object-contain bg-[#f4efe6] border border-[#e3ddd2] p-1"
-                />
-                <div className="flex-1 min-w-[140px]">
-                  <p className="text-sm font-medium text-[#232a1d]">{IMAGE_LABELS[key]}</p>
-                  <p className="text-[11px] text-[#7a7266] truncate max-w-xs">{draft.images[key]}</p>
-                </div>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-                  className="text-xs text-[#5e574c]"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    const url = await onUploadSiteMedia(key, file);
-                    setDraft((d) => ({ ...d, images: { ...d.images, [key]: url } }));
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDraft((d) => ({
-                      ...d,
-                      images: { ...d.images, [key]: DEFAULT_CONTENT.images[key] },
-                    }))
-                  }
-                  className="rounded-xl border border-[#ddd6c8] bg-white px-3 py-1.5 text-xs text-[#4f493f] hover:bg-[#f3efe6] cursor-pointer"
-                >
-                  Reset
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <form onSubmit={handleSavePrefs} className={`${cardCls} p-5 space-y-5`}>
-          <h2 className="text-base font-semibold text-[#232a1d]" style={{ fontFamily: 'var(--serif)' }}>
-            Atelier Operations &amp; Alerts
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-[#5e574c] mb-1">Store Brand Title</label>
-              <input
-                className={inputCls}
-                value={prefDraft.atelierName}
-                onChange={(e) => setPrefDraft((p) => ({ ...p, atelierName: e.target.value }))}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#5e574c] mb-1">Atelier Subtitle</label>
-              <input
-                className={inputCls}
-                value={prefDraft.atelierSubtitle}
-                onChange={(e) => setPrefDraft((p) => ({ ...p, atelierSubtitle: e.target.value }))}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#5e574c] mb-1">Default Low-Stock Alert Threshold</label>
-              <input
-                type="number"
-                className={inputCls}
-                value={prefDraft.lowStockDefault}
-                onChange={(e) => setPrefDraft((p) => ({ ...p, lowStockDefault: Number(e.target.value) }))}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#5e574c] mb-1">Free Shipping Threshold (₹)</label>
-              <input
-                type="number"
-                className={inputCls}
-                value={prefDraft.freeShippingAbove}
-                onChange={(e) => setPrefDraft((p) => ({ ...p, freeShippingAbove: Number(e.target.value) }))}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#5e574c] mb-1">GST Tax Rate (%)</label>
-              <input
-                type="number"
-                className={inputCls}
-                value={prefDraft.gstPercent}
-                onChange={(e) => setPrefDraft((p) => ({ ...p, gstPercent: Number(e.target.value) }))}
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-6 pt-1">
-            <label className="flex items-center gap-2 text-xs font-medium text-[#3f3930] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={prefDraft.orderAlerts}
-                onChange={(e) => setPrefDraft((p) => ({ ...p, orderAlerts: e.target.checked }))}
-                className="accent-[#3d5230]"
-              />
-              Enable New Order Bell Alerts
-            </label>
-            <label className="flex items-center gap-2 text-xs font-medium text-[#3f3930] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={prefDraft.lowStockAlerts}
-                onChange={(e) => setPrefDraft((p) => ({ ...p, lowStockAlerts: e.target.checked }))}
-                className="accent-[#3d5230]"
-              />
-              Enable Low-Stock Warnings
-            </label>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#efe9de]">
-            <button
-              type="button"
-              onClick={() => void onResetDemo()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#e3c8c2] bg-white px-3.5 py-2 text-xs font-medium text-[#9e3528] hover:bg-[#fae6e4] cursor-pointer"
-            >
-              <RefreshCw size={13} /> Clear All Store Records
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-xl bg-[#2f3b26] px-5 py-2 text-xs font-medium text-white hover:bg-[#3f4e33] cursor-pointer"
-            >
-              {saving ? 'Saving…' : 'Save Preferences'}
-            </button>
-          </div>
-        </form>
-      )}
+      </form>
     </div>
   );
 }
 
-/* =========================== 8. HELP & SUPPORT =========================== */
+/* =========================== 7. HELP & SUPPORT =========================== */
 
 export function SupportView({
   tickets,

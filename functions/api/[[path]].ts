@@ -12,6 +12,7 @@ import {
   upsertTicket,
 } from '../../server/admin-store';
 import { LoginLimiter, sameOrigin, signSession, verifyPassword, verifySession } from '../../server/auth';
+import { RateLimiter } from '../../server/rate-limit';
 import { mediaName, MIME_EXT, parseContent, parseUpload } from '../../server/content';
 import {
   createCashfreeOrder,
@@ -25,13 +26,19 @@ import {
   type PendingCheckout,
 } from '../../server/cashfree';
 import { verifyPostalCode } from '../../server/pincode';
-import { createShipment, syncOrderToShiprocket, type ShipInput } from '../../server/shiprocket';
+import {
+  createShipment,
+  syncOrderChangeToShiprocket,
+  syncOrderToShiprocket,
+  type ShipInput,
+  type ShiprocketConfig,
+} from '../../server/shiprocket';
 import {
   getShiprocketCollections,
   getShiprocketProducts,
   parseCatalogPagination,
 } from '../../server/shiprocket-catalog';
-import type { AdminStoreState } from '../../src/lib/admin-types';
+import type { AdminOrder, AdminStoreState } from '../../src/lib/admin-types';
 import { DEFAULT_CONTENT } from '../../src/lib/editable-content';
 
 // Kept structural so this file type-checks without installing Cloudflare's worker types.
@@ -82,6 +89,18 @@ type Mutation = {
 
 const limiter = new LoginLimiter();
 
+// Per-IP request budgets (fixed window). Limits are generous for humans sharing
+// one IP (home/office NAT) and tight only where a hit costs an external API call.
+const apiLimiter = new RateLimiter(300, 60_000);
+const createOrderLimiter = new RateLimiter(10, 60_000);
+const quoteLimiter = new RateLimiter(30, 60_000);
+const verifyLimiter = new RateLimiter(30, 60_000);
+const catalogLimiter = new RateLimiter(120, 60_000);
+
+const SMALL_BODY = 128_000;
+const CONTENT_BODY = 1_000_000;
+const MEDIA_BODY = 8_000_000;
+
 const json = (data: unknown, status = 200, extraHeaders?: Record<string, string>): Response =>
   new Response(JSON.stringify(data), {
     status,
@@ -96,6 +115,15 @@ function getDefaultCache(): Cache | null {
 }
 
 const user = (env: Env) => env.ADMIN_USER ?? 'admin';
+
+function shiprocketConfig(env: Env): Partial<ShiprocketConfig> {
+  return {
+    email: env.SHIPROCKET_EMAIL,
+    password: env.SHIPROCKET_PASSWORD,
+    pickupLocation: env.SHIPROCKET_PICKUP_LOCATION,
+    channel: env.SHIPROCKET_CHANNEL,
+  };
+}
 
 function cashfreeConfig(env: Env): CashfreeConfig | null {
   const appId = env.CASHFREE_APP_ID?.trim();
@@ -154,6 +182,65 @@ function putJson(env: Env, key: string, value: unknown): Promise<unknown> {
     .run();
 }
 
+// --- Compare-and-swap for the shared admin-store blob -------------------------
+// The store is one JSON blob that every mutation read-modify-writes. Without
+// CAS, N concurrent writes all read the same snapshot and the last write wins,
+// silently dropping the rest (verified by scripts/loadtest.ts). CAS compares
+// the exact previously-read value in SQL; on conflict the caller re-reads and
+// re-applies. No schema change needed.
+const CAS_UPDATE =
+  'INSERT INTO store (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE store.value = ?';
+const CAS_INSERT = 'INSERT INTO store (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING';
+
+async function getStoreRaw(env: Env, key: string): Promise<string | null> {
+  const row = await env.DB.prepare('SELECT value FROM store WHERE key = ?')
+    .bind(key)
+    .first<{ value: string }>();
+  return row?.value ?? null;
+}
+
+function parseRaw(raw: string | null): unknown {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+async function putJsonCas(env: Env, key: string, expectedRaw: string | null, value: unknown): Promise<boolean> {
+  const serialized = JSON.stringify(value);
+  const result = (
+    expectedRaw === null
+      ? await env.DB.prepare(CAS_INSERT).bind(key, serialized).run()
+      : await env.DB.prepare(CAS_UPDATE).bind(key, serialized, expectedRaw).run()
+  ) as { meta?: { changes?: number } };
+  // Fakes without meta are treated as success (real D1 always reports changes).
+  return result?.meta?.changes === undefined || result.meta.changes > 0;
+}
+
+const retryDelay = (attempt: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, Math.min(200, attempt * 10 + Math.random() * 20)));
+
+/** Reads a JSON body with a size cap; oversized bodies never reach JSON.parse. */
+async function readJsonCapped(
+  request: Request,
+  maxBytes: number,
+): Promise<{ value: unknown } | { tooLarge: true }> {
+  const declared = Number(request.headers.get('content-length') ?? 0);
+  if (declared > maxBytes) return { tooLarge: true };
+  const text = await request.text().catch(() => '');
+  if (text.length > maxBytes) return { tooLarge: true };
+  try {
+    return { value: JSON.parse(text) };
+  } catch {
+    return { value: null };
+  }
+}
+
+const tooLargeResponse = (): Response => json({ error: 'Request body is too large.' }, 413);
+const busyResponse = (): Response => json({ error: 'Store is busy right now. Please retry in a moment.' }, 503);
+
 const buffer = (bytes: Uint8Array): ArrayBuffer => new Uint8Array(bytes).buffer as ArrayBuffer;
 
 function toBase64(bytes: Uint8Array): string {
@@ -186,7 +273,9 @@ async function login(ctx: Context): Promise<Response> {
   if (limiter.blocked(ip)) {
     return json({ error: 'Too many attempts. Try again in 15 minutes.' }, 429);
   }
-  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const parsed = await readJsonCapped(request, SMALL_BODY);
+  if ('tooLarge' in parsed) return tooLargeResponse();
+  const body = parsed.value as Record<string, unknown> | null;
   const username = body?.username;
   const password = body?.password;
   const valid =
@@ -205,13 +294,66 @@ async function login(ctx: Context): Promise<Response> {
 async function mutate(ctx: Context, apply: (state: AdminStoreState, body: unknown) => Mutation): Promise<Response> {
   if (!(await authorized(ctx.request, ctx.env))) return json({ error: 'Unauthorized' }, 401);
   if (!sameSite(ctx.request, ctx.env)) return json({ error: 'Cross-origin request rejected.' }, 403);
-  const state = normalizeAdminStore(await getJson(ctx.env, 'admin-store'));
-  const body = await ctx.request.json().catch(() => null);
-  const result = apply(state, body);
-  if (result.error) return json({ error: result.error }, result.status ?? 400);
-  const next = result.next ?? state;
-  await putJson(ctx.env, 'admin-store', next);
-  return json({ state: next, ...result.extra });
+  const parsed = await readJsonCapped(ctx.request, SMALL_BODY);
+  if ('tooLarge' in parsed) return tooLargeResponse();
+  const body = parsed.value;
+  // CAS loop: re-read fresh state and re-apply on every conflict so concurrent
+  // writes merge instead of overwriting each other (see putJsonCas note).
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const raw = await getStoreRaw(ctx.env, 'admin-store');
+    const state = normalizeAdminStore(parseRaw(raw));
+    const result = apply(state, body);
+    if (result.error) return json({ error: result.error }, result.status ?? 400);
+    const next = result.next ?? state;
+    if (await putJsonCas(ctx.env, 'admin-store', raw, next)) {
+      return json({ state: next, ...result.extra });
+    }
+    await retryDelay(attempt);
+  }
+  return busyResponse();
+}
+
+/**
+ * Finalizes a paid checkout exactly once under concurrency: CAS-loop the
+ * finalize+persist, then (creator only) sync to Shiprocket and patch the
+ * shipment back with a second CAS loop. Returns null if the store stayed busy.
+ */
+async function persistPaidCheckout(
+  env: Env,
+  pending: PendingCheckout,
+  paymentId?: string,
+): Promise<AdminOrder | null> {
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const raw = await getStoreRaw(env, 'admin-store');
+    const state = normalizeAdminStore(parseRaw(raw));
+    const existing = state.orders.find((o) => o.paymentReference === pending.cfOrderId);
+    if (existing) {
+      pending.completedOrderId = existing.id;
+      return existing;
+    }
+    const order = finalizePaidCheckout(state, pending, paymentId);
+    if (await putJsonCas(env, 'admin-store', raw, state)) {
+      await syncOrderToShiprocket(shiprocketConfig(env), order, pending);
+      if (order.shipment) await patchOrderShipment(env, order);
+      return order;
+    }
+    await retryDelay(attempt);
+  }
+  return null;
+}
+
+async function patchOrderShipment(env: Env, synced: AdminOrder): Promise<void> {
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const raw = await getStoreRaw(env, 'admin-store');
+    const state = normalizeAdminStore(parseRaw(raw));
+    const order = state.orders.find((o) => o.id === synced.id);
+    if (!order) return;
+    order.shipment = synced.shipment;
+    if (synced.status === 'Shipped') order.status = 'Shipped';
+    if (await putJsonCas(env, 'admin-store', raw, state)) return;
+    await retryDelay(attempt);
+  }
+  console.error(`Failed to persist Shiprocket shipment for #${synced.id} after retries.`);
 }
 
 async function handleCheckout(ctx: Context): Promise<Response | null> {
@@ -226,8 +368,10 @@ async function handleCheckout(ctx: Context): Promise<Response | null> {
 
   if (second === 'quote' && method === 'POST') {
     if (!sameSite(request, env)) return json({ error: 'Cross-origin request rejected.' }, 403);
+    const parsed = await readJsonCapped(request, SMALL_BODY);
+    if ('tooLarge' in parsed) return tooLargeResponse();
+    const body = parsed.value as Record<string, unknown> | null;
     const state = normalizeAdminStore(await getJson(env, 'admin-store'));
-    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     const { quote, error } = quoteCheckout(state, body?.items, body?.discountCode);
     return quote ? json(quote) : json({ error: error ?? 'Invalid bag.' }, 400);
   }
@@ -236,8 +380,10 @@ async function handleCheckout(ctx: Context): Promise<Response | null> {
     if (!sameSite(request, env)) return json({ error: 'Cross-origin request rejected.' }, 403);
     const cfg = cashfreeConfig(env);
     if (!cfg) return json({ error: 'Online payments are not configured yet.' }, 503);
+    const parsed = await readJsonCapped(request, SMALL_BODY);
+    if ('tooLarge' in parsed) return tooLargeResponse();
     const state = normalizeAdminStore(await getJson(env, 'admin-store'));
-    const { pending, error } = parseCheckoutInput(state, await request.json().catch(() => null));
+    const { pending, error } = parseCheckoutInput(state, parsed.value);
     if (!pending) return json({ error: error ?? 'Invalid checkout details.' }, 400);
     const pinError = await verifyPostalCode(pending);
     if (pinError) return json({ error: pinError }, 400);
@@ -260,7 +406,9 @@ async function handleCheckout(ctx: Context): Promise<Response | null> {
     if (!sameSite(request, env)) return json({ error: 'Cross-origin request rejected.' }, 403);
     const cfg = cashfreeConfig(env);
     if (!cfg) return json({ error: 'Online payments are not configured yet.' }, 503);
-    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+    const parsed = await readJsonCapped(request, SMALL_BODY);
+    if ('tooLarge' in parsed) return tooLargeResponse();
+    const body = parsed.value as Record<string, unknown> | null;
     const orderId = body?.orderId;
     if (typeof orderId !== 'string' || !/^GAM_[a-z0-9_]+$/i.test(orderId)) {
       return json({ error: 'Valid order ID is required.' }, 400);
@@ -273,18 +421,8 @@ async function handleCheckout(ctx: Context): Promise<Response | null> {
     try {
       const cfOrder = await fetchCashfreeOrder(cfg, orderId);
       if (cfOrder.orderStatus === 'PAID' && cfOrder.orderAmount >= pending.total) {
-        const order = finalizePaidCheckout(state, pending);
-        await syncOrderToShiprocket(
-          {
-            email: env.SHIPROCKET_EMAIL,
-            password: env.SHIPROCKET_PASSWORD,
-            pickupLocation: env.SHIPROCKET_PICKUP_LOCATION,
-            channel: env.SHIPROCKET_CHANNEL,
-          },
-          order,
-          pending,
-        );
-        await putJson(env, 'admin-store', state);
+        const order = await persistPaidCheckout(env, pending);
+        if (!order) return busyResponse();
         await putJson(env, `checkout:${orderId}`, pending);
         return json({ ok: true, status: 'PAID', order });
       }
@@ -300,6 +438,7 @@ async function handleCheckout(ctx: Context): Promise<Response | null> {
     const timestamp = request.headers.get('x-webhook-timestamp') ?? '';
     const signature = request.headers.get('x-webhook-signature') ?? '';
     const rawBody = await request.text();
+    if (rawBody.length > CONTENT_BODY) return json({ error: 'Webhook body is too large.' }, 413);
     const verified = await verifyCashfreeWebhookSignature(cfg.secretKey, timestamp, rawBody, signature);
     if (!verified) return json({ error: 'Invalid webhook signature.' }, 401);
     let payload: {
@@ -318,22 +457,12 @@ async function handleCheckout(ctx: Context): Promise<Response | null> {
     if (paymentStatus === 'SUCCESS' && orderId) {
       const pending = (await getJson(env, `checkout:${orderId}`)) as PendingCheckout | null;
       if (pending && Number(payload?.data?.order?.order_amount ?? 0) >= pending.total) {
-        const state = normalizeAdminStore(await getJson(env, 'admin-store'));
         const paymentId = payload?.data?.payment?.cf_payment_id
           ? String(payload.data.payment.cf_payment_id)
           : undefined;
-        const order = finalizePaidCheckout(state, pending, paymentId);
-        await syncOrderToShiprocket(
-          {
-            email: env.SHIPROCKET_EMAIL,
-            password: env.SHIPROCKET_PASSWORD,
-            pickupLocation: env.SHIPROCKET_PICKUP_LOCATION,
-            channel: env.SHIPROCKET_CHANNEL,
-          },
-          order,
-          pending,
-        );
-        await putJson(env, 'admin-store', state);
+        const order = await persistPaidCheckout(env, pending, paymentId);
+        // 503 (not silent ok) so Cashfree retries instead of the payment being lost.
+        if (!order) return busyResponse();
         await putJson(env, `checkout:${orderId}`, pending);
       }
     }
@@ -349,6 +478,8 @@ const publicJson = (data: unknown, status = 200): Response =>
     headers: {
       'Content-Type': 'application/json',
       'Access-Control-Allow-Origin': '*',
+      // Catalog data changes rarely (admin edits); let edges/browsers cache briefly.
+      'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
     },
   });
 
@@ -404,6 +535,19 @@ async function route(ctx: Context): Promise<Response> {
   const method = request.method;
   const [head, second, id] = parts;
 
+  // Liveness probe for external uptime monitors (scripts/monitor.mjs). ?deep=1 also pings D1.
+  if (head === 'health' && method === 'GET') {
+    if (new URL(request.url).searchParams.get('deep') !== '1') {
+      return json({ status: 'ok', time: new Date().toISOString() });
+    }
+    try {
+      await env.DB.prepare('SELECT value FROM store WHERE key = ?').bind('content').first();
+      return json({ status: 'ok', db: 'ok', time: new Date().toISOString() });
+    } catch {
+      return json({ status: 'error', db: 'down', time: new Date().toISOString() }, 503);
+    }
+  }
+
   if (head === 'shiprocket') {
     const res = await handleShiprocketCatalog(ctx);
     if (res) return res;
@@ -455,7 +599,9 @@ async function route(ctx: Context): Promise<Response> {
     if (method === 'PUT') {
       if (!(await authorized(request, env))) return json({ error: 'Unauthorized' }, 401);
       if (!sameSite(request, env)) return json({ error: 'Cross-origin request rejected.' }, 403);
-      const content = parseContent(await request.json().catch(() => null));
+      const parsed = await readJsonCapped(request, CONTENT_BODY);
+      if ('tooLarge' in parsed) return tooLargeResponse();
+      const content = parseContent(parsed.value);
       if (!content) return json({ error: 'Invalid content.' }, 400);
       await Promise.all([
         putJson(env, 'content', content),
@@ -475,7 +621,9 @@ async function route(ctx: Context): Promise<Response> {
   if (head === 'media' && method === 'POST') {
     if (!(await authorized(request, env))) return json({ error: 'Unauthorized' }, 401);
     if (!sameSite(request, env)) return json({ error: 'Cross-origin request rejected.' }, 403);
-    const upload = parseUpload(await request.json().catch(() => null));
+    const parsed = await readJsonCapped(request, MEDIA_BODY);
+    if ('tooLarge' in parsed) return tooLargeResponse();
+    const upload = parseUpload(parsed.value);
     if (!upload) return json({ error: 'Invalid image. Use a JPG, PNG, WebP, GIF or AVIF under 5 MB.' }, 400);
     const name = mediaName(upload.key, upload.ext);
     await env.MEDIA.put(name, toBase64(upload.bytes));
@@ -484,7 +632,9 @@ async function route(ctx: Context): Promise<Response> {
   if (head === 'admin' && second === 'media' && method === 'POST') {
     if (!(await authorized(request, env))) return json({ error: 'Unauthorized' }, 401);
     if (!sameSite(request, env)) return json({ error: 'Cross-origin request rejected.' }, 403);
-    const upload = parseAdminMediaUpload(await request.json().catch(() => null));
+    const parsed = await readJsonCapped(request, MEDIA_BODY);
+    if ('tooLarge' in parsed) return tooLargeResponse();
+    const upload = parseAdminMediaUpload(parsed.value);
     if (!upload) return json({ error: 'Invalid image. Use a JPG, PNG, WebP, GIF or AVIF under 5 MB.' }, 400);
     await env.MEDIA.put(upload.filename, toBase64(upload.bytes));
     return json({ url: `/api/media/${upload.filename}` });
@@ -527,23 +677,35 @@ async function route(ctx: Context): Promise<Response> {
     if (order.shipment) return json({ error: 'Shipment already created.', shipment: order.shipment }, 409);
     const body = (await request.json().catch(() => null)) as ShipInput | null;
     try {
-      const shipment = await createShipment(
-        {
-          email: env.SHIPROCKET_EMAIL,
-          password: env.SHIPROCKET_PASSWORD,
-          pickupLocation: env.SHIPROCKET_PICKUP_LOCATION,
-          channel: env.SHIPROCKET_CHANNEL,
-        },
-        order,
-        (body && typeof body === 'object' ? body : {}) as ShipInput,
-      );
+      const shipBody = (body && typeof body === 'object' ? body : {}) as ShipInput;
+      const shipment = await createShipment(shiprocketConfig(env) as ShiprocketConfig, order, shipBody);
+      shipment.lastSyncedAt = new Date().toISOString();
       order.shipment = shipment;
       order.status = 'Shipped';
+      // Persist the dispatch details createShipment validated, so later edits can sync back.
+      if (typeof shipBody.postcode === 'string') order.shippingPostcode = shipBody.postcode.trim();
+      if (typeof shipBody.state === 'string') order.shippingState = shipBody.state.trim();
+      if (typeof shipBody.phone === 'string') order.customerPhone = shipBody.phone.trim();
       await putJson(env, 'admin-store', state);
       return json({ state, order, shipment });
     } catch (error) {
       return json({ error: error instanceof Error ? error.message : 'Shiprocket request failed.' }, 502);
     }
+  }
+
+  if (head === 'admin' && second === 'orders' && id && parts[3] === 'sync' && method === 'POST') {
+    if (!(await authorized(request, env))) return json({ error: 'Unauthorized' }, 401);
+    if (!sameSite(request, env)) return json({ error: 'Cross-origin request rejected.' }, 403);
+    const cfg = shiprocketConfig(env);
+    if (!cfg.email || !cfg.password || !cfg.pickupLocation) {
+      return json({ error: 'Shiprocket is not configured.' }, 503);
+    }
+    const state = normalizeAdminStore(await getJson(env, 'admin-store'));
+    const order = state.orders.find((entry) => entry.id === id);
+    if (!order) return json({ error: 'Order not found.' }, 404);
+    const sync = await syncOrderChangeToShiprocket(cfg, order, { forceUpdate: true, refreshTracking: true });
+    await putJson(env, 'admin-store', state);
+    return json({ state, order, shiprocket: { ok: !sync.error, action: sync.action, ...(sync.error ? { error: sync.error } : {}) } });
   }
 
   if (head === 'admin' && second === 'orders') {
@@ -554,10 +716,19 @@ async function route(ctx: Context): Promise<Response> {
       });
     }
     if (method === 'PATCH' && id) {
-      return mutate(ctx, (state, body) => {
-        const order = updateOrderStatus(state, id, body);
-        return order ? { extra: { order } } : { error: 'Order not found.', status: 404 };
-      });
+      if (!(await authorized(request, env))) return json({ error: 'Unauthorized' }, 401);
+      if (!sameSite(request, env)) return json({ error: 'Cross-origin request rejected.' }, 403);
+      const state = normalizeAdminStore(await getJson(env, 'admin-store'));
+      const existing = state.orders.find((entry) => entry.id === id);
+      if (!existing) return json({ error: 'Order not found.' }, 404);
+      const prev = { ...existing };
+      const body = await request.json().catch(() => null);
+      const order = updateOrderStatus(state, id, body);
+      if (!order) return json({ error: 'Order not found.' }, 404);
+      // Mirror the admin change (cancel / ship / address edit) onto Shiprocket automatically.
+      const sync = await syncOrderChangeToShiprocket(shiprocketConfig(env), order, { prev });
+      await putJson(env, 'admin-store', state);
+      return json({ state, order, shiprocket: { ok: !sync.error, action: sync.action, ...(sync.error ? { error: sync.error } : {}) } });
     }
   }
 
@@ -626,6 +797,20 @@ async function route(ctx: Context): Promise<Response> {
   return json({ error: 'Not found.' }, 404);
 }
 
+function rateLimitBlock(parts: string[], ip: string): number | null {
+  if (parts[0] === 'health') return null;
+  const general = apiLimiter.hit(ip);
+  if (general !== null) return general;
+  const [head, second] = parts;
+  if (head === 'checkout' && second === 'create-order') return createOrderLimiter.hit(ip);
+  if (head === 'checkout' && second === 'quote') return quoteLimiter.hit(ip);
+  if (head === 'checkout' && second === 'verify') return verifyLimiter.hit(ip);
+  if (head === 'shiprocket') return catalogLimiter.hit(ip);
+  // Webhook is deliberately unbucketed: it is signature-verified and Cashfree
+  // retries arrive from shared IPs — limiting it could drop real payments.
+  return null;
+}
+
 export async function onRequest(context: PageContext): Promise<Response> {
   const { request, env } = context;
   const parts = new URL(request.url).pathname.replace(/^\/api\/?/, '').split('/').filter(Boolean);
@@ -634,7 +819,13 @@ export async function onRequest(context: PageContext): Promise<Response> {
   const ip = request.headers.get('cf-connecting-ip') ?? request.headers.get('x-forwarded-for') ?? 'unknown';
   let response: Response;
   try {
-    response = await route({ request, env, parts, cors, ip });
+    const blockedMs = rateLimitBlock(parts, ip);
+    response =
+      blockedMs !== null
+        ? json({ error: 'Too many requests. Please slow down and try again shortly.' }, 429, {
+            'Retry-After': String(Math.max(1, Math.ceil(blockedMs / 1000))),
+          })
+        : await route({ request, env, parts, cors, ip });
   } catch (error) {
     console.error(error);
     response = json({ error: 'Server error.' }, 500);

@@ -4,7 +4,6 @@ export type AdminSection =
   | 'orders'
   | 'customers'
   | 'discounts'
-  | 'marketing'
   | 'analytics'
   | 'settings'
   | 'support';
@@ -46,10 +45,17 @@ export interface OrderLineItem {
 
 export interface ShipmentInfo {
   shipmentId: string;
+  /** Shiprocket's internal order id (needed to cancel before an AWB exists). */
+  shiprocketOrderId?: string;
   awb: string;
   courier: string;
   trackingUrl: string;
   createdAt: string;
+  /** Carrier status last pulled from Shiprocket (e.g. "Delivered", "In Transit"). */
+  status?: string;
+  cancelledAt?: string;
+  lastSyncedAt?: string;
+  syncError?: string;
 }
 
 export interface AdminOrder {
