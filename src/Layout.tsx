@@ -216,6 +216,10 @@ export function SiteFooter() {
 
       <div className="atelier-footer-base">
         <span>&copy; {new Date().getFullYear()} Gamanchi&rsquo;s Soap Atelier. All rights reserved.</span>
+        <nav className="atelier-footer-legal" aria-label="Legal">
+          <a href="#/privacy">Privacy Policy</a>
+          <a href="#/terms">Terms of Service</a>
+        </nav>
         <span>100% Natural · Skin Friendly · Handcrafted</span>
       </div>
     </footer>

@@ -450,6 +450,18 @@ export function CheckoutPage() {
             <ShieldCheck size={14} strokeWidth={1.6} />
             256-bit encrypted checkout · UPI, RuPay, Visa, Mastercard &amp; Netbanking
           </p>
+          {/* Legal links open in a new tab so a shopper's half-filled form isn't lost. */}
+          <p className="checkout-consent">
+            By placing this order you agree to our{' '}
+            <a href="#/terms" target="_blank" rel="noopener noreferrer">
+              Terms of Service
+            </a>{' '}
+            and{' '}
+            <a href="#/privacy" target="_blank" rel="noopener noreferrer">
+              Privacy Policy
+            </a>
+            .
+          </p>
         </form>
 
         <aside className="checkout-summary">

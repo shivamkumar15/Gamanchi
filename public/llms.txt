@@ -12,3 +12,8 @@
 
 - [Our story](https://gamanchis.com/#/about)
 - [Contact](https://gamanchis.com/#/contact)
+
+## Legal
+
+- [Privacy policy](https://gamanchis.com/#/privacy)
+- [Terms of service](https://gamanchis.com/#/terms)

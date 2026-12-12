@@ -9,6 +9,8 @@ const ShopPage = lazy(() => import('./pages.tsx').then((m) => ({default: m.ShopP
 const SoapDetailPage = lazy(() => import('./pages.tsx').then((m) => ({default: m.SoapDetailPage})));
 const AboutPage = lazy(() => import('./pages.tsx').then((m) => ({default: m.AboutPage})));
 const ContactPage = lazy(() => import('./pages.tsx').then((m) => ({default: m.ContactPage})));
+const PrivacyPage = lazy(() => import('./LegalPages.tsx').then((m) => ({default: m.PrivacyPage})));
+const TermsPage = lazy(() => import('./LegalPages.tsx').then((m) => ({default: m.TermsPage})));
 
 // Admin and checkout are large and rarely the first page someone opens.
 const AdminPage = lazy(() => import('./AdminPage.tsx').then((m) => ({default: m.AdminPage})));
@@ -44,7 +46,11 @@ function RoutedApp() {
           ? "About Us — Gamanchi's"
           : route === 'contact'
             ? "Contact Us — Gamanchi's"
-            : route === 'shop'
+          : route === 'privacy'
+            ? "Privacy Policy — Gamanchi's"
+          : route === 'terms'
+            ? "Terms of Service — Gamanchi's"
+          : route === 'shop'
               ? "Shop — Gamanchi's"
               : route === 'checkout'
                 ? "Checkout — Gamanchi's"
@@ -75,6 +81,18 @@ function RoutedApp() {
     return (
       <Suspense fallback={null}>
         <ShopPage />
+      </Suspense>
+    );
+  if (route === 'privacy')
+    return (
+      <Suspense fallback={null}>
+        <PrivacyPage />
+      </Suspense>
+    );
+  if (route === 'terms')
+    return (
+      <Suspense fallback={null}>
+        <TermsPage />
       </Suspense>
     );
   if (route === 'checkout')
